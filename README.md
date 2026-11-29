@@ -1,1 +1,1 @@
-kkurrulum sihirbazının alacısı
+
