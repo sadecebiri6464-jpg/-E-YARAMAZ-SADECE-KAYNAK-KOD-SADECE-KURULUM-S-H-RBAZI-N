@@ -18,14 +18,13 @@ import requests
 import minecraft_launcher_lib
 
 # Güncelleme Sistemi Ayarları
-LAUNCHER_VERSION = "1.3.0"
+LAUNCHER_VERSION = "1.4.0-PS5"
 GITHUB_OWNER = "sadecebiri6464-jpg"
 GITHUB_REPO = "-E-YARAMAZ-SADECE-KAYNAK-KOD-SADECE-KURULUM-S-H-RBAZI-N"
 
-# Windows görev çubuğu kimliğini Tkinter'dan ÖNCE ayarla
 if sys.platform == "win32":
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FLC.FoxLauncher.Main.3")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FLC.FoxLauncher.PS5.4")
     except Exception:
         pass
 
@@ -35,11 +34,18 @@ try:
 except ImportError:
     HAS_PIL = False
 
+try:
+    import pygame
+    HAS_PYGAME = True
+except ImportError:
+    HAS_PYGAME = False
+
 MODRINTH_API = "https://api.modrinth.com/v2"
 CURSEFORGE_API = "https://api.curseforge.com/v1"
 DEFAULT_HEADERS = {
     "User-Agent": f"FLC-FoxLauncher/{LAUNCHER_VERSION} (https://github.com/{GITHUB_OWNER}/{GITHUB_REPO})"
 }
+PS_SUPPORTED_LOADERS = {"fabric", "forge", "quilt", "neoforge"}
 
 
 def _point_in_triangle(px, py, ax, ay, bx, by, cx, cy):
@@ -74,9 +80,9 @@ def _render_fox_rgba_pixels(size):
             dist = ((px - ix) ** 2 + (py - iy) ** 2) ** 0.5
             if dist <= rad:
                 if dist >= rad - max(1.2, s * 0.045):
-                    set_px(x, y, 249, 115, 22, 255)
+                    set_px(x, y, 0, 112, 209, 255)
                 else:
-                    set_px(x, y, 24, 30, 44, 255)
+                    set_px(x, y, 13, 21, 38, 255)
 
             in_left_ear = _point_in_triangle(px, py, s * 0.20, s * 0.16, s * 0.43, s * 0.34, s * 0.19, s * 0.49)
             in_right_ear = _point_in_triangle(px, py, s * 0.80, s * 0.16, s * 0.57, s * 0.34, s * 0.81, s * 0.49)
@@ -105,12 +111,12 @@ def _render_fox_rgba_pixels(size):
 
             eye_r = max(1.1, s * 0.042)
             if ((px - s * 0.36) ** 2 + (py - s * 0.53) ** 2) ** 0.5 <= eye_r:
-                set_px(x, y, 15, 23, 42, 255)
+                set_px(x, y, 6, 10, 20, 255)
             if ((px - s * 0.64) ** 2 + (py - s * 0.53) ** 2) ** 0.5 <= eye_r:
-                set_px(x, y, 15, 23, 42, 255)
+                set_px(x, y, 6, 10, 20, 255)
 
             if _point_in_triangle(px, py, cx - s * 0.07, s * 0.75, cx + s * 0.07, s * 0.75, cx, s * 0.85):
-                set_px(x, y, 15, 23, 42, 255)
+                set_px(x, y, 6, 10, 20, 255)
 
     return bytes(buf)
 
@@ -154,7 +160,7 @@ def create_tk_fox_photo(size=38):
             idx = (y * size + x) * 4
             b, g, r, a = bgra[idx], bgra[idx + 1], bgra[idx + 2], bgra[idx + 3]
             if a == 0:
-                row_colors.append("#0b0f17")
+                row_colors.append("#060a14")
             else:
                 row_colors.append(f"#{r:02x}{g:02x}{b:02x}")
         rows.append("{" + " ".join(row_colors) + "}")
@@ -162,12 +168,12 @@ def create_tk_fox_photo(size=38):
     return photo
 
 
-class ModernButton(tk.Canvas):
-    """Yuvarlatılmış köşeli, akıcı renk geçişli ve kilitlenmeyen modern buton."""
+class PS5Button(tk.Canvas):
+    """PS5 OS tarzı yuvarlatılmış, odak/üzerine gelme vurgulu ve kilitlenmeyen buton."""
 
-    def __init__(self, parent, text, command, bg="#f97316", hover_bg="#fb923c",
-                 active_bg="#ea580c", fg="#ffffff", border_color="",
-                 height=36, radius=10, font=("Segoe UI", 9, "bold")):
+    def __init__(self, parent, text, command, bg="#0070d1", hover_bg="#1d8cf8",
+                 active_bg="#00439c", fg="#ffffff", border_color="#38bdf8",
+                 height=36, radius=12, font=("Segoe UI", 9, "bold")):
         super().__init__(parent, height=height, highlightthickness=0, bd=0, cursor="hand2")
         self.command = command
         self.bg_color = bg
@@ -178,6 +184,7 @@ class ModernButton(tk.Canvas):
         self.radius = radius
         self.font = font
         self.enabled = True
+        self.focused = False
         self._current_bg = bg
         self._anim_after_id = None
         self.text = text
@@ -185,7 +192,7 @@ class ModernButton(tk.Canvas):
         try:
             self.configure(bg=parent.cget("bg"))
         except Exception:
-            self.configure(bg="#131924")
+            self.configure(bg="#0d1526")
 
         self.bind("<Configure>", self._redraw)
         self.bind("<Enter>", lambda e: self._animate_color(self.hover_bg) if self.enabled else None)
@@ -208,7 +215,7 @@ class ModernButton(tk.Canvas):
                 pass
         start = self._hex_to_rgb(self._current_bg)
         end = self._hex_to_rgb(target_hex)
-        steps = 5
+        steps = 4
 
         def _tick(i):
             if i > steps:
@@ -222,24 +229,33 @@ class ModernButton(tk.Canvas):
 
         _tick(1)
 
+    def set_focused(self, is_focused):
+        self.focused = is_focused
+        self._redraw()
+
     def _redraw(self, event=None):
         self.delete("all")
         w = max(self.winfo_width(), 36)
         h = max(self.winfo_height(), 24)
         r = min(self.radius, w // 2, h // 2)
-        fill = self._current_bg if self.enabled else "#273142"
-        outline = self.border_color if (self.border_color and self.enabled) else fill
+        fill = self._current_bg if self.enabled else "#1e293b"
+        outline = "#ffffff" if (self.focused and self.enabled) else (self.border_color if self.enabled else "#334155")
+        width_px = 2 if self.focused else 1
 
         self.create_rectangle(r, 0, w - r, h, fill=fill, outline="")
         self.create_rectangle(0, r, w, h - r, fill=fill, outline="")
         for cx, cy in [(0, 0), (w - 2 * r, 0), (0, h - 2 * r), (w - 2 * r, h - 2 * r)]:
             self.create_oval(cx, cy, cx + 2 * r, cy + 2 * r, fill=fill, outline="")
 
-        if outline != fill:
-            self.create_line(r, 0, w - r, 0, fill=outline)
-            self.create_line(r, h - 1, w - r, h - 1, fill=outline)
-            self.create_line(0, r, 0, h - r, fill=outline)
-            self.create_line(w - 1, r, w - 1, h - r, fill=outline)
+        if outline:
+            self.create_arc(0, 0, 2 * r, 2 * r, start=90, extent=90, style="arc", outline=outline, width=width_px)
+            self.create_arc(w - 2 * r, 0, w, 2 * r, start=0, extent=90, style="arc", outline=outline, width=width_px)
+            self.create_arc(0, h - 2 * r, 2 * r, h, start=180, extent=90, style="arc", outline=outline, width=width_px)
+            self.create_arc(w - 2 * r, h - 2 * r, w, h, start=270, extent=90, style="arc", outline=outline, width=width_px)
+            self.create_line(r, 0, w - r, 0, fill=outline, width=width_px)
+            self.create_line(r, h - 1, w - r, h - 1, fill=outline, width=width_px)
+            self.create_line(0, r, 0, h - r, fill=outline, width=width_px)
+            self.create_line(w - 1, r, w - 1, h - r, fill=outline, width=width_px)
 
         self.create_text(
             w // 2, h // 2,
@@ -252,17 +268,17 @@ class ModernButton(tk.Canvas):
         self.text = text
         self._redraw()
 
-    def set_colors(self, bg, hover_bg, active_bg, border_color=""):
+    def set_colors(self, bg, hover_bg, active_bg, border_color="#38bdf8"):
         self.bg_color = bg
         self.hover_bg = hover_bg
         self.active_bg = active_bg
         self.border_color = border_color
-        self._current_bg = bg if self.enabled else "#273142"
+        self._current_bg = bg if self.enabled else "#1e293b"
         self._redraw()
 
     def set_enabled(self, enabled):
         self.enabled = enabled
-        self._current_bg = self.bg_color if enabled else "#273142"
+        self._current_bg = self.bg_color if enabled else "#1e293b"
         self._redraw()
 
     def _on_press(self, event):
@@ -277,29 +293,40 @@ class ModernButton(tk.Canvas):
             if self.command:
                 self.command()
 
+    def invoke(self):
+        if self.enabled and self.command:
+            self._current_bg = self.active_bg
+            self._redraw()
+            self.after(90, lambda: (
+                setattr(self, "_current_bg", self.bg_color),
+                self._redraw(),
+                self.command()
+            ))
+
 
 class FoxLauncher:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"FOXLAUNCHER — FLC v{LAUNCHER_VERSION}")
-        self.root.geometry("1200x770")
-        self.root.minsize(960, 640)
+        self.root.title(f"FOXLAUNCHER PS5 EDITION (FLC v{LAUNCHER_VERSION})")
+        self.root.geometry("1220x780")
+        self.root.minsize(980, 640)
         self.root.resizable(True, True)
 
-        # Modern Slate + Amber/Orange Palet
-        self.bg_main = "#0b0f17"
-        self.bg_card = "#131924"
-        self.bg_surface = "#0f141e"
-        self.bg_input = "#1c2433"
-        self.border_subtle = "#232d3f"
+        # PS5 OS Karanlık Lacivert & PlayStation Mavi Paleti
+        self.bg_main = "#060a14"
+        self.bg_card = "#0d1526"
+        self.bg_surface = "#09101d"
+        self.bg_input = "#152238"
+        self.border_subtle = "#1e3252"
+        self.ps_blue = "#0070d1"
+        self.ps_blue_bright = "#2b95ff"
+        self.ps_blue_dark = "#00439c"
         self.accent_fox = "#f97316"
-        self.accent_fox_soft = "#fb923c"
-        self.accent_blue = "#3b82f6"
         self.accent_purple = "#8b5cf6"
-        self.accent_green = "#16a34a"
+        self.accent_green = "#10b981"
         self.text_main = "#f8fafc"
         self.text_secondary = "#cbd5e1"
-        self.text_muted = "#8b9bb4"
+        self.text_muted = "#8da2c0"
         self.root.configure(bg=self.bg_main)
 
         self.http = requests.Session()
@@ -318,6 +345,7 @@ class FoxLauncher:
 
         self.config_file = os.path.join(self.default_mc_dir, "flc_config.json")
         self.config = self._load_config()
+        self.ps5_mode_active = bool(self.config.get("ps5_mode", False))
 
         self.search_results = []
         self.modpack_results = []
@@ -331,12 +359,19 @@ class FoxLauncher:
         self._pulse_index = 0
         self._is_busy = False
 
+        self.nav_buttons = []
+        self._nav_idx = 0
+        self._joy_ready = False
+        self._joysticks = []
+        self._last_joy_nav = 0.0
+
         self._setup_styles()
         self._show_splash_animation()
 
-    def _make_card(self, parent, padx=14, pady=12, bg=None):
+    def _make_card(self, parent, padx=14, pady=12, bg=None, highlight=False):
         card_bg = bg or self.bg_card
-        outer = tk.Frame(parent, bg=self.border_subtle, padx=1, pady=1)
+        border_col = self.ps_blue_bright if highlight else self.border_subtle
+        outer = tk.Frame(parent, bg=border_col, padx=1, pady=1)
         inner = tk.Frame(outer, bg=card_bg, padx=padx, pady=pady)
         inner.pack(fill="both", expand=True)
         return outer, inner
@@ -351,7 +386,7 @@ class FoxLauncher:
         except Exception:
             pass
 
-        ico_path = os.path.join(self.default_mc_dir, "flc_fox_v3.ico")
+        ico_path = os.path.join(self.default_mc_dir, "flc_fox_ps5.ico")
         try:
             write_fox_ico_file(ico_path)
             self.root.iconbitmap(ico_path)
@@ -359,30 +394,10 @@ class FoxLauncher:
         except Exception:
             pass
 
-        if sys.platform == "win32" and os.path.isfile(ico_path):
-            def _win32_force_icon():
-                try:
-                    self.root.update_idletasks()
-                    hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-                    IMAGE_ICON = 1
-                    LR_LOADFROMFILE = 0x0010
-                    WM_SETICON = 0x0080
-                    hicon_small = ctypes.windll.user32.LoadImageW(None, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
-                    hicon_big = ctypes.windll.user32.LoadImageW(None, ico_path, IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
-                    if hicon_small:
-                        ctypes.windll.user32.SendMessageW(hwnd, WM_SETICON, 0, hicon_small)
-                    if hicon_big:
-                        ctypes.windll.user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
-                except Exception:
-                    pass
-
-            self.root.after(50, _win32_force_icon)
-            self.root.after(400, _win32_force_icon)
-
     def _draw_splash_fox(self, canvas, cx, cy, scale_val):
         r = 42 * scale_val
-        canvas.create_oval(cx - r * 1.35, cy - r * 1.35, cx + r * 1.35, cy + r * 1.35,
-                           outline="#7c2d12", width=2)
+        canvas.create_oval(cx - r * 1.38, cy - r * 1.38, cx + r * 1.38, cy + r * 1.38,
+                           outline=self.ps_blue, width=2)
         canvas.create_polygon(
             cx - r * 0.75, cy - r * 0.85,
             cx - r * 0.22, cy - r * 0.40,
@@ -419,47 +434,46 @@ class FoxLauncher:
             fill="#f1f5f9", outline=""
         )
         er = max(2, int(r * 0.09))
-        canvas.create_oval(cx - r * 0.36 - er, cy + r * 0.08 - er, cx - r * 0.36 + er, cy + r * 0.08 + er, fill="#0f172a", outline="")
-        canvas.create_oval(cx + r * 0.36 - er, cy + r * 0.08 - er, cx + r * 0.36 + er, cy + r * 0.08 + er, fill="#0f172a", outline="")
+        canvas.create_oval(cx - r * 0.36 - er, cy + r * 0.08 - er, cx - r * 0.36 + er, cy + r * 0.08 + er, fill="#060a14", outline="")
+        canvas.create_oval(cx + r * 0.36 - er, cy + r * 0.08 - er, cx + r * 0.36 + er, cy + r * 0.08 + er, fill="#060a14", outline="")
         canvas.create_polygon(
             cx - r * 0.15, cy + r * 0.68,
             cx + r * 0.15, cy + r * 0.68,
             cx, cy + r * 0.90,
-            fill="#0f172a", outline=""
+            fill="#060a14", outline=""
         )
 
     def _show_splash_animation(self):
         self.splash_frame = tk.Frame(self.root, bg=self.bg_main)
         self.splash_frame.place(relx=0, rely=0, relwidth=1, relheight=1)
 
-        canvas = tk.Canvas(self.splash_frame, width=460, height=320, bg=self.bg_main, highlightthickness=0)
+        canvas = tk.Canvas(self.splash_frame, width=480, height=320, bg=self.bg_main, highlightthickness=0)
         canvas.place(relx=0.5, rely=0.48, anchor="center")
 
-        total_steps = 22
+        total_steps = 20
 
         def _animate(step=0):
             canvas.delete("all")
             t = step / total_steps
             ease = 1 - (1 - t) ** 3
-            cx, cy = 230, 108 + int((1 - ease) * 16)
+            cx, cy = 240, 108 + int((1 - ease) * 14)
 
-            self._draw_splash_fox(canvas, cx, cy, 0.76 + 0.24 * ease)
+            self._draw_splash_fox(canvas, cx, cy, 0.78 + 0.22 * ease)
+            canvas.create_text(240, 184, text="FOXLAUNCHER  PS5 OS", fill="#f8fafc",
+                               font=("Segoe UI", 20, "bold"))
+            canvas.create_text(240, 210, text="PS3 / PS4 / DualSense Kontrolcü Uyumlu Başlatıcı",
+                               fill="#60a5fa", font=("Segoe UI", 9, "bold"))
 
-            canvas.create_text(230, 184, text="FOXLAUNCHER", fill="#f8fafc",
-                               font=("Segoe UI", 21, "bold"))
-            canvas.create_text(230, 210, text=f"FLC v{LAUNCHER_VERSION}  •  Modern Minecraft Başlatıcı",
-                               fill="#fb923c", font=("Segoe UI", 9, "bold"))
-
-            bar_x1, bar_y1, bar_x2, bar_y2 = 90, 240, 370, 248
-            canvas.create_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, fill="#1b2332", outline="")
+            bar_x1, bar_y1, bar_x2, bar_y2 = 95, 240, 385, 248
+            canvas.create_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, fill="#152238", outline="")
             fill_w = int((bar_x2 - bar_x1) * ease)
             if fill_w > 2:
-                canvas.create_rectangle(bar_x1, bar_y1, bar_x1 + fill_w, bar_y2, fill="#f97316", outline="")
+                canvas.create_rectangle(bar_x1, bar_y1, bar_x1 + fill_w, bar_y2, fill=self.ps_blue_bright, outline="")
 
             if step < total_steps:
                 self.root.after(14, lambda: _animate(step + 1))
             else:
-                self.root.after(50, self._finish_splash)
+                self.root.after(45, self._finish_splash)
 
         _animate(0)
 
@@ -469,12 +483,209 @@ class FoxLauncher:
         self._refresh_accounts_ui()
         self.refresh_all_profiles()
         self.refresh_installed_mods()
+        self._sync_ps5_mode_badge()
+        self._init_ps_controller_support()
         self._animate_status_pulse()
 
         self.log(f"FLC v{LAUNCHER_VERSION} hazır. Oyun dizini: {self.default_mc_dir}")
         threading.Thread(target=self.load_versions, daemon=True).start()
         if self.config.get("auto_update_check", True):
             threading.Thread(target=self._check_for_updates_background, args=(False,), daemon=True).start()
+
+    # --- PS3 / PS4 / DUALSENSE KONTROLCÜ DESTEĞİ ---
+    def _init_ps_controller_support(self):
+        if not HAS_PYGAME:
+            self.controller_badge.config(
+                text="Kontrolcü: pygame yok (Klavye/Fare aktif)",
+                fg="#94a3b8", bg="#152238"
+            )
+            self._poll_controller_loop()
+            return
+
+        try:
+            os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
+            if not pygame.get_init():
+                pygame.init()
+            if not pygame.joystick.get_init():
+                pygame.joystick.init()
+            self._refresh_joysticks()
+            self._joy_ready = True
+        except Exception as e:
+            self._joy_ready = False
+            self.log(f"[KONTROLCÜ] Başlatma uyarısı: {e}")
+
+        self._poll_controller_loop()
+
+    def _refresh_joysticks(self):
+        if not HAS_PYGAME or not pygame.joystick.get_init():
+            return
+        pygame.joystick.quit()
+        pygame.joystick.init()
+        count = pygame.joystick.get_count()
+        self._joysticks = []
+        names = []
+        for i in range(count):
+            try:
+                js = pygame.joystick.Joystick(i)
+                js.init()
+                self._joysticks.append(js)
+                names.append(js.get_name())
+            except Exception:
+                pass
+
+        if names:
+            label = f"PS Kontrolcü: {names[0][:28]}"
+            self.controller_badge.config(text=label, fg="#bae6fd", bg="#082f49")
+        else:
+            self.controller_badge.config(text="PS3+ Kontrolcü Bekleniyor", fg="#94a3b8", bg="#152238")
+
+    def _step_nav_focus(self, delta):
+        if not self.nav_buttons:
+            return
+        self.nav_buttons[self._nav_idx].set_focused(False)
+        self._nav_idx = (self._nav_idx + delta) % len(self.nav_buttons)
+        self.nav_buttons[self._nav_idx].set_focused(True)
+
+    def _activate_focused_nav(self):
+        if self.nav_buttons and 0 <= self._nav_idx < len(self.nav_buttons):
+            self.nav_buttons[self._nav_idx].invoke()
+
+    def _poll_controller_loop(self):
+        if HAS_PYGAME and self._joy_ready:
+            try:
+                pygame.event.pump()
+                now = time.monotonic()
+                moved = False
+
+                for js in self._joysticks:
+                    # D-Pad (Hat 0)
+                    if js.get_numhats() > 0:
+                        hx, hy = js.get_hat(0)
+                        if (hx > 0 or hy < 0) and now - self._last_joy_nav > 0.18:
+                            self._step_nav_focus(1)
+                            self._last_joy_nav = now
+                            moved = True
+                            break
+                        if (hx < 0 or hy > 0) and now - self._last_joy_nav > 0.18:
+                            self._step_nav_focus(-1)
+                            self._last_joy_nav = now
+                            moved = True
+                            break
+
+                    # Sol analog çubuk
+                    if not moved and js.get_numaxes() >= 2 and now - self._last_joy_nav > 0.22:
+                        ax_x = js.get_axis(0)
+                        ax_y = js.get_axis(1)
+                        if ax_x > 0.65 or ax_y > 0.65:
+                            self._step_nav_focus(1)
+                            self._last_joy_nav = now
+                            moved = True
+                            break
+                        if ax_x < -0.65 or ax_y < -0.65:
+                            self._step_nav_focus(-1)
+                            self._last_joy_nav = now
+                            moved = True
+                            break
+
+                    # PS3/PS4/PS5 butonları (Cross / X, R1, L1, Options/Start)
+                    if now - self._last_joy_nav > 0.28:
+                        btn_count = js.get_numbuttons()
+                        # Cross / X (genelde 0 veya 1)
+                        if (btn_count > 0 and js.get_button(0)) or (btn_count > 1 and js.get_button(1)):
+                            self._activate_focused_nav()
+                            self._last_joy_nav = now
+                            break
+                        # L1 / R1 sekme geçişi (genelde 4 ve 5 veya 9 ve 10)
+                        if btn_count > 5 and js.get_button(4):
+                            self._switch_notebook_tab(-1)
+                            self._last_joy_nav = now
+                            break
+                        if btn_count > 5 and js.get_button(5):
+                            self._switch_notebook_tab(1)
+                            self._last_joy_nav = now
+                            break
+            except Exception:
+                pass
+
+        self.root.after(70, self._poll_controller_loop)
+
+    def _switch_notebook_tab(self, delta):
+        if not hasattr(self, "right_panel"):
+            return
+        tabs = self.right_panel.tabs()
+        if not tabs:
+            return
+        cur = self.right_panel.index(self.right_panel.select())
+        self.right_panel.select(tabs[(cur + delta) % len(tabs)])
+
+    # --- PS5 MODE: UYUMLU PROFİLLERDE KONTROLCÜ KULLANIM MODU ---
+    def _is_profile_ps_compatible(self, prof):
+        loader = (prof.get("loader") or self.loader_combo.get() or "fabric").strip().lower()
+        return loader in PS_SUPPORTED_LOADERS
+
+    def _apply_controller_mode_to_dir(self, game_dir, enabled):
+        ctrl_cfg_path = os.path.join(game_dir, "flc_controller.json")
+        payload = {
+            "ps5_mode": enabled,
+            "controller_family": "PS3_PS4_PS5_DUALSENSE",
+            "gamepad_support": enabled,
+            "updated_at": int(time.time()),
+        }
+        with open(ctrl_cfg_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+
+        options_path = os.path.join(game_dir, "options.txt")
+        lines = []
+        if os.path.isfile(options_path):
+            with open(options_path, "r", encoding="utf-8", errors="ignore") as f:
+                lines = f.read().splitlines()
+
+        filtered = [ln for ln in lines if not ln.startswith("flcPs5ControllerMode:")]
+        filtered.append(f"flcPs5ControllerMode:{'true' if enabled else 'false'}")
+        with open(options_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(filtered) + "\n")
+
+    def toggle_ps5_mode(self):
+        self.ps5_mode_active = not self.ps5_mode_active
+        self.config["ps5_mode"] = self.ps5_mode_active
+        self._save_config()
+
+        updated_count = 0
+        for prof in self.all_profiles:
+            if self._is_profile_ps_compatible(prof):
+                game_dir = prof.get("game_dir")
+                if game_dir and os.path.isdir(game_dir):
+                    self._apply_controller_mode_to_dir(game_dir, self.ps5_mode_active)
+                    prof["ps5_controller_mode"] = self.ps5_mode_active
+                    meta_file = os.path.join(game_dir, "profile.json")
+                    if os.path.isfile(meta_file):
+                        try:
+                            with open(meta_file, "r", encoding="utf-8") as mf:
+                                meta = json.load(mf)
+                            meta["ps5_controller_mode"] = self.ps5_mode_active
+                            with open(meta_file, "w", encoding="utf-8") as mf:
+                                json.dump(meta, mf, ensure_ascii=False, indent=2)
+                        except Exception:
+                            pass
+                    updated_count += 1
+
+        self._sync_ps5_mode_badge()
+        self.refresh_all_profiles()
+        state_tr = "AÇIK" if self.ps5_mode_active else "KAPALI"
+        self.update_status(
+            f"PS5 Mode {state_tr}: {updated_count} uyumlu profilde kontrolcü modu güncellendi.",
+            also_log=True
+        )
+
+    def _sync_ps5_mode_badge(self):
+        if self.ps5_mode_active:
+            self.ps5_mode_btn.set_text("PS5 Mode: AÇIK")
+            self.ps5_mode_btn.set_colors(self.ps_blue, self.ps_blue_bright, self.ps_blue_dark, "#ffffff")
+            self.ps5_status_badge.config(text="PS5 MODE AKTİF", fg="#ffffff", bg=self.ps_blue)
+        else:
+            self.ps5_mode_btn.set_text("PS5 Mode: KAPALI")
+            self.ps5_mode_btn.set_colors(self.bg_input, "#1e3252", "#0f1c33", self.border_subtle)
+            self.ps5_status_badge.config(text="PS5 MODE KAPALI", fg="#8da2c0", bg="#152238")
 
     # --- OTOMATİK GÜNCELLEME SİSTEMİ ---
     def _parse_version_tuple(self, ver_str):
@@ -645,7 +856,7 @@ class FoxLauncher:
             fieldbackground=self.bg_input,
             background=self.bg_input,
             foreground=self.text_main,
-            arrowcolor=self.accent_fox,
+            arrowcolor=self.ps_blue_bright,
             borderwidth=0,
             padding=6
         )
@@ -665,7 +876,7 @@ class FoxLauncher:
         )
         style.map(
             "TNotebook.Tab",
-            background=[("selected", self.accent_fox)],
+            background=[("selected", self.ps_blue)],
             foreground=[("selected", "#ffffff")]
         )
 
@@ -675,6 +886,7 @@ class FoxLauncher:
             "users": ["Thefoxx20"],
             "polymc_instances_dir": "",
             "ram_mb": 4096,
+            "ps5_mode": False,
             "auto_update_check": True,
             "auto_update_ask": True,
             "notify_update": True,
@@ -712,9 +924,17 @@ class FoxLauncher:
             return 0
         return len([f for f in os.listdir(mods_dir) if f.lower().endswith((".jar", ".jar.disabled"))])
 
+    def _register_nav(self, btn):
+        self.nav_buttons.append(btn)
+        if len(self.nav_buttons) == 1:
+            btn.set_focused(True)
+        return btn
+
     def _build_ui(self):
-        # Üst Başlık Çubuğu
-        header_outer, header = self._make_card(self.root, padx=18, pady=10)
+        self.nav_buttons.clear()
+
+        # PS5 Üst Bar
+        header_outer, header = self._make_card(self.root, padx=18, pady=10, highlight=True)
         header_outer.pack(fill="x", padx=14, pady=(12, 6))
 
         if self.header_logo:
@@ -722,32 +942,52 @@ class FoxLauncher:
 
         title_box = tk.Frame(header, bg=self.bg_card)
         title_box.pack(side="left")
-        tk.Label(title_box, text="FOXLAUNCHER", font=("Segoe UI", 16, "bold"),
-                 fg=self.accent_fox, bg=self.bg_card).pack(side="left")
-        tk.Label(title_box, text=f"  v{LAUNCHER_VERSION}", font=("Segoe UI", 9, "bold"),
-                 fg=self.text_muted, bg=self.bg_card).pack(side="left", pady=(5, 0))
+        tk.Label(title_box, text="FOXLAUNCHER", font=("Segoe UI", 15, "bold"),
+                 fg="#ffffff", bg=self.bg_card).pack(side="left")
+        tk.Label(title_box, text="  PS5 OS", font=("Segoe UI", 9, "bold"),
+                 fg="#38bdf8", bg=self.bg_card).pack(side="left", pady=(4, 0))
 
         self.active_profile_badge = tk.Label(
             header, text="Profil: Standart (.minecraft)", font=("Segoe UI", 9, "bold"),
-            fg="#fed7aa", bg="#361408", padx=12, pady=5
+            fg="#e0f2fe", bg="#0c2d48", padx=12, pady=5
         )
-        self.active_profile_badge.pack(side="left", padx=(18, 0))
+        self.active_profile_badge.pack(side="left", padx=(14, 0))
 
-        fs_btn = ModernButton(
-            header, text="Tam Ekran", command=self.toggle_fullscreen,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
-            border_color=self.border_subtle, height=32, radius=10, font=("Segoe UI", 8, "bold")
+        self.ps5_status_badge = tk.Label(
+            header, text="PS5 MODE KAPALI", font=("Segoe UI", 8, "bold"),
+            fg="#8da2c0", bg="#152238", padx=10, pady=5
         )
-        fs_btn.configure(width=98)
+        self.ps5_status_badge.pack(side="left", padx=(8, 0))
+
+        self.controller_badge = tk.Label(
+            header, text="PS3+ Kontrolcü Bekleniyor", font=("Segoe UI", 8, "bold"),
+            fg="#94a3b8", bg="#152238", padx=10, pady=5
+        )
+        self.controller_badge.pack(side="left", padx=(8, 0))
+
+        fs_btn = self._register_nav(PS5Button(
+            header, text="Tam Ekran", command=self.toggle_fullscreen,
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
+            border_color=self.border_subtle, height=32, radius=10, font=("Segoe UI", 8, "bold")
+        ))
+        fs_btn.configure(width=92)
         fs_btn.pack(side="right")
 
-        upd_btn = ModernButton(
-            header, text="Güncelleme Denetle", command=self.manual_check_updates,
-            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
-            height=32, radius=10, font=("Segoe UI", 8, "bold")
-        )
-        upd_btn.configure(width=136)
+        upd_btn = self._register_nav(PS5Button(
+            header, text="Güncelle", command=self.manual_check_updates,
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
+            border_color=self.ps_blue, height=32, radius=10, font=("Segoe UI", 8, "bold")
+        ))
+        upd_btn.configure(width=86)
         upd_btn.pack(side="right", padx=(0, 8))
+
+        self.ps5_mode_btn = self._register_nav(PS5Button(
+            header, text="PS5 Mode: KAPALI", command=self.toggle_ps5_mode,
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
+            border_color=self.border_subtle, height=32, radius=10, font=("Segoe UI", 8, "bold")
+        ))
+        self.ps5_mode_btn.configure(width=136)
+        self.ps5_mode_btn.pack(side="right", padx=(0, 8))
 
         self.root.bind("<F11>", lambda e: self.toggle_fullscreen())
 
@@ -768,8 +1008,8 @@ class FoxLauncher:
         acc_outer, acc_card = self._make_card(left_panel, padx=14, pady=11)
         acc_outer.grid(row=0, column=0, sticky="ew", pady=(0, 8))
 
-        tk.Label(acc_card, text="HESAP YÖNETİMİ", font=("Segoe UI", 8, "bold"),
-                 fg=self.accent_fox_soft, bg=self.bg_card).pack(anchor="w")
+        tk.Label(acc_card, text="OYUNCU HESAPLARI", font=("Segoe UI", 8, "bold"),
+                 fg="#38bdf8", bg=self.bg_card).pack(anchor="w")
 
         acc_row = tk.Frame(acc_card, bg=self.bg_card)
         acc_row.pack(fill="x", pady=(6, 7))
@@ -777,11 +1017,11 @@ class FoxLauncher:
         self.account_combo.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.account_combo.bind("<<ComboboxSelected>>", self._on_account_selected)
 
-        del_acc_btn = ModernButton(
+        del_acc_btn = self._register_nav(PS5Button(
             acc_row, text="Sil", command=self.delete_account,
             bg="#451318", hover_bg="#7f1d1d", active_bg="#2b090c",
             border_color="#7f1d1d", height=30, radius=9, font=("Segoe UI", 8, "bold")
-        )
+        ))
         del_acc_btn.configure(width=54)
         del_acc_btn.pack(side="left")
 
@@ -794,11 +1034,11 @@ class FoxLauncher:
         self.new_account_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.new_account_entry.bind("<Return>", lambda e: self.add_account())
 
-        add_acc_btn = ModernButton(
+        add_acc_btn = self._register_nav(PS5Button(
             new_acc_row, text="+ Ekle", command=self.add_account,
-            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
+            bg=self.ps_blue, hover_bg=self.ps_blue_bright, active_bg=self.ps_blue_dark,
             height=30, radius=9, font=("Segoe UI", 8, "bold")
-        )
+        ))
         add_acc_btn.configure(width=76)
         add_acc_btn.pack(side="left")
 
@@ -841,31 +1081,31 @@ class FoxLauncher:
             activeforeground=self.text_main, font=("Segoe UI", 8)
         ).grid(row=2, column=0, columnspan=3, sticky="w")
 
-        # 3. Başlat & Zorla Kapat Kartı
-        launch_outer, launch_card = self._make_card(left_panel, padx=14, pady=12)
+        # 3. Başlat & Kapat Kartı
+        launch_outer, launch_card = self._make_card(left_panel, padx=14, pady=12, highlight=True)
         launch_outer.grid(row=2, column=0, sticky="ew", pady=(0, 8))
 
         self.status_label = tk.Label(
             launch_card, text="Sürümler yükleniyor...", font=("Segoe UI", 9, "bold"),
-            fg="#fdba74", bg=self.bg_card, wraplength=360, justify="left"
+            fg="#7dd3fc", bg=self.bg_card, wraplength=360, justify="left"
         )
         self.status_label.pack(anchor="w", pady=(0, 8))
 
         launch_btn_row = tk.Frame(launch_card, bg=self.bg_card)
         launch_btn_row.pack(fill="x")
 
-        self.play_btn = ModernButton(
+        self.play_btn = self._register_nav(PS5Button(
             launch_btn_row, text="OYNA", command=self.start_launch_thread,
-            bg="#ea580c", hover_bg="#f97316", active_bg="#c2410c", height=42, radius=11,
-            font=("Segoe UI", 10, "bold")
-        )
+            bg=self.ps_blue, hover_bg=self.ps_blue_bright, active_bg=self.ps_blue_dark,
+            height=42, radius=11, font=("Segoe UI", 10, "bold")
+        ))
         self.play_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        self.kill_btn = ModernButton(
+        self.kill_btn = self._register_nav(PS5Button(
             launch_btn_row, text="Kapat", command=self.force_close_game,
             bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
             border_color="#7f1d1d", height=42, radius=11, font=("Segoe UI", 9, "bold")
-        )
+        ))
         self.kill_btn.configure(width=84)
         self.kill_btn.set_enabled(False)
         self.kill_btn.pack(side="left")
@@ -879,13 +1119,13 @@ class FoxLauncher:
         log_top = tk.Frame(log_card, bg=self.bg_card)
         log_top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         tk.Label(log_top, text="CANLI KONSOL", font=("Segoe UI", 8, "bold"),
-                 fg="#5eead4", bg=self.bg_card).pack(side="left")
+                 fg="#38bdf8", bg=self.bg_card).pack(side="left")
 
-        clr_btn = ModernButton(
+        clr_btn = self._register_nav(PS5Button(
             log_top, text="Temizle", command=self.clear_logs,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
             border_color=self.border_subtle, height=24, radius=8, font=("Segoe UI", 8, "bold")
-        )
+        ))
         clr_btn.configure(width=66)
         clr_btn.pack(side="right")
 
@@ -899,7 +1139,8 @@ class FoxLauncher:
         scroll.config(command=self.log_text.yview)
 
         # --- SAĞ PANEL ---
-        right_panel = ttk.Notebook(body)
+        self.right_panel = ttk.Notebook(body)
+        right_panel = self.right_panel
         right_panel.grid(row=0, column=1, sticky="nsew")
 
         # SEKME 1: Mod İndir
@@ -921,11 +1162,11 @@ class FoxLauncher:
         self.mod_search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.mod_search_entry.bind("<Return>", lambda e: self.start_search_thread())
 
-        search_btn = ModernButton(
+        search_btn = self._register_nav(PS5Button(
             row1, text="Ara", command=self.start_search_thread,
-            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
+            bg=self.ps_blue, hover_bg=self.ps_blue_bright, active_bg=self.ps_blue_dark,
             height=32, radius=10, font=("Segoe UI", 9, "bold")
-        )
+        ))
         search_btn.configure(width=76)
         search_btn.pack(side="left")
 
@@ -940,7 +1181,7 @@ class FoxLauncher:
         self.results_listbox = tk.Listbox(
             search_tab, height=7, bg=self.bg_surface, fg=self.text_main,
             selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+            selectbackground=self.ps_blue, highlightthickness=1, highlightbackground=self.border_subtle
         )
         self.results_listbox.pack(fill="both", expand=True, pady=(0, 10))
         self.results_listbox.bind("<<ListboxSelect>>", self.on_mod_result_select)
@@ -961,7 +1202,7 @@ class FoxLauncher:
         self.mod_title_label.pack(fill="x")
 
         self.mod_meta_label = tk.Label(info_col, text="Durum: -  |  Yazar: -  |  İndirme: -",
-                                       font=("Segoe UI", 8, "bold"), fg="#fb923c", bg=self.bg_surface, anchor="w")
+                                       font=("Segoe UI", 8, "bold"), fg="#38bdf8", bg=self.bg_surface, anchor="w")
         self.mod_meta_label.pack(fill="x", pady=(2, 4))
 
         self.mod_desc_label = tk.Label(
@@ -971,11 +1212,11 @@ class FoxLauncher:
         )
         self.mod_desc_label.pack(fill="x")
 
-        self.dl_mod_btn = ModernButton(
+        self.dl_mod_btn = self._register_nav(PS5Button(
             search_tab, text="Seçili Modu + Bağımlılıkları İndir",
             command=self.start_mod_download_thread,
-            bg=self.accent_green, hover_bg="#22c55e", active_bg="#15803d", height=38, radius=11
-        )
+            bg=self.accent_green, hover_bg="#34d399", active_bg="#059669", height=38, radius=11
+        ))
         self.dl_mod_btn.pack(fill="x")
 
         # SEKME 2: Modpack İndir
@@ -997,11 +1238,11 @@ class FoxLauncher:
         self.mp_search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.mp_search_entry.bind("<Return>", lambda e: self.start_modpack_search_thread())
 
-        mp_search_btn = ModernButton(
+        mp_search_btn = self._register_nav(PS5Button(
             mp_row1, text="Ara", command=self.start_modpack_search_thread,
             bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
             height=32, radius=10, font=("Segoe UI", 9, "bold")
-        )
+        ))
         mp_search_btn.configure(width=76)
         mp_search_btn.pack(side="left")
 
@@ -1047,11 +1288,11 @@ class FoxLauncher:
         )
         self.mp_desc_label.pack(fill="x")
 
-        self.dl_mp_btn = ModernButton(
+        self.dl_mp_btn = self._register_nav(PS5Button(
             modpack_tab, text="Modpack'i Yeni Profil Olarak Kur",
             command=self.start_modpack_install_thread,
-            bg=self.accent_green, hover_bg="#22c55e", active_bg="#15803d", height=38, radius=11
-        )
+            bg=self.accent_green, hover_bg="#34d399", active_bg="#059669", height=38, radius=11
+        ))
         self.dl_mp_btn.pack(fill="x")
 
         # SEKME 3: Profiller
@@ -1093,11 +1334,11 @@ class FoxLauncher:
         self.new_prof_ram.insert(0, "4096")
         self.new_prof_ram.grid(row=1, column=3, sticky="ew", padx=(8, 0), pady=(3, 8))
 
-        create_btn = ModernButton(
+        create_btn = self._register_nav(PS5Button(
             create_box, text="+ Yeni Profil Oluştur ve Aktif Yap", command=self.create_custom_profile,
-            bg=self.accent_fox, hover_bg="#fb923c", active_bg="#ea580c",
+            bg=self.ps_blue, hover_bg=self.ps_blue_bright, active_bg=self.ps_blue_dark,
             height=32, radius=10, font=("Segoe UI", 9, "bold")
-        )
+        ))
         create_btn.grid(row=2, column=0, columnspan=4, sticky="ew")
 
         prof_top_row = tk.Frame(profiles_tab, bg=self.bg_card)
@@ -1106,26 +1347,26 @@ class FoxLauncher:
         tk.Label(prof_top_row, text="TÜM PROFİLLER", font=("Segoe UI", 8, "bold"),
                  fg=self.text_muted, bg=self.bg_card).pack(side="left")
 
-        poly_folder_btn = ModernButton(
+        poly_folder_btn = self._register_nav(PS5Button(
             prof_top_row, text="PolyMC Klasörü", command=self.choose_polymc_folder,
             bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
             height=26, radius=8, font=("Segoe UI", 8, "bold")
-        )
+        ))
         poly_folder_btn.configure(width=112)
         poly_folder_btn.pack(side="right")
 
-        ref_all_p_btn = ModernButton(
+        ref_all_p_btn = self._register_nav(PS5Button(
             prof_top_row, text="Yenile", command=self.refresh_all_profiles,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
             border_color=self.border_subtle, height=26, radius=8, font=("Segoe UI", 8, "bold")
-        )
+        ))
         ref_all_p_btn.configure(width=66)
         ref_all_p_btn.pack(side="right", padx=(0, 6))
 
         self.all_prof_listbox = tk.Listbox(
             profiles_tab, bg=self.bg_surface, fg=self.text_main,
             selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+            selectbackground=self.ps_blue, highlightthickness=1, highlightbackground=self.border_subtle
         )
         self.all_prof_listbox.pack(fill="both", expand=True, pady=(0, 8))
         self.all_prof_listbox.bind("<<ListboxSelect>>", self.on_unified_profile_select)
@@ -1140,25 +1381,25 @@ class FoxLauncher:
         prof_btns = tk.Frame(profiles_tab, bg=self.bg_card)
         prof_btns.pack(fill="x")
 
-        act_p_btn = ModernButton(
+        act_p_btn = self._register_nav(PS5Button(
             prof_btns, text="Aktif Yap", command=self.activate_selected_profile,
-            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb", height=34, radius=10
-        )
+            bg=self.ps_blue, hover_bg=self.ps_blue_bright, active_bg=self.ps_blue_dark, height=34, radius=10
+        ))
         act_p_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
-        imp_p_btn = ModernButton(
+        imp_p_btn = self._register_nav(PS5Button(
             prof_btns, text=".minecraft'a Aktar", command=self.import_selected_profile_mods,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
             border_color=self.border_subtle, height=34, radius=10, font=("Segoe UI", 8, "bold")
-        )
+        ))
         imp_p_btn.configure(width=128)
         imp_p_btn.pack(side="left", padx=(0, 6))
 
-        del_p_btn = ModernButton(
+        del_p_btn = self._register_nav(PS5Button(
             prof_btns, text="Sil", command=self.delete_selected_profile,
             bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
             border_color="#7f1d1d", height=34, radius=10
-        )
+        ))
         del_p_btn.configure(width=72)
         del_p_btn.pack(side="left")
 
@@ -1169,29 +1410,29 @@ class FoxLauncher:
         inst_top = tk.Frame(installed_tab, bg=self.bg_card)
         inst_top.pack(fill="x", pady=(0, 8))
         self.installed_count_label = tk.Label(inst_top, text="Kurulu Mod: 0", font=("Segoe UI", 10, "bold"),
-                                              fg="#fb923c", bg=self.bg_card)
+                                              fg="#38bdf8", bg=self.bg_card)
         self.installed_count_label.pack(side="left")
 
-        ref_m_btn = ModernButton(
+        ref_m_btn = self._register_nav(PS5Button(
             inst_top, text="Yenile", command=self.refresh_installed_mods,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
             border_color=self.border_subtle, height=30, radius=9, font=("Segoe UI", 8, "bold")
-        )
+        ))
         ref_m_btn.configure(width=76)
         ref_m_btn.pack(side="right")
 
-        open_m_btn = ModernButton(
+        open_m_btn = self._register_nav(PS5Button(
             inst_top, text="Klasörü Aç", command=self.open_mods_folder,
-            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            bg=self.bg_input, hover_bg="#1e3252", active_bg="#0f1c33",
             border_color=self.border_subtle, height=30, radius=9, font=("Segoe UI", 8, "bold")
-        )
+        ))
         open_m_btn.configure(width=96)
         open_m_btn.pack(side="right", padx=(0, 8))
 
         self.installed_listbox = tk.Listbox(
             installed_tab, bg=self.bg_surface, fg=self.text_main,
             selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+            selectbackground=self.ps_blue, highlightthickness=1, highlightbackground=self.border_subtle
         )
         self.installed_listbox.pack(fill="both", expand=True, pady=(0, 10))
         self.installed_listbox.bind("<<ListboxSelect>>", self.on_installed_mod_select)
@@ -1225,17 +1466,17 @@ class FoxLauncher:
         inst_btns = tk.Frame(installed_tab, bg=self.bg_card)
         inst_btns.pack(fill="x")
 
-        self.toggle_mod_btn = ModernButton(
+        self.toggle_mod_btn = self._register_nav(PS5Button(
             inst_btns, text="Modu Devre Dışı Bırak / Aktif Et", command=self.toggle_selected_mod_state,
             bg="#b45309", hover_bg="#d97706", active_bg="#92400e", height=36, radius=10
-        )
+        ))
         self.toggle_mod_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        del_m_btn = ModernButton(
+        del_m_btn = self._register_nav(PS5Button(
             inst_btns, text="Modu Sil", command=self.delete_selected_mod,
             bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
             border_color="#7f1d1d", height=36, radius=10
-        )
+        ))
         del_m_btn.configure(width=105)
         del_m_btn.pack(side="left")
 
@@ -1324,20 +1565,23 @@ class FoxLauncher:
             "loader_version": loader_version,
             "mod_count": self._count_mods_in_dir(game_dir),
             "ram_mb": self.config.get("ram_mb", 4096),
+            "ps5_controller_mode": self.ps5_mode_active and loader in PS_SUPPORTED_LOADERS,
         }
 
     def refresh_all_profiles(self):
         self.all_profiles.clear()
         self.all_prof_listbox.delete(0, tk.END)
 
+        cur_loader = self.loader_combo.get().strip() if hasattr(self, "loader_combo") else "fabric"
         std_prof = {
             "type": "default",
             "name": "Standart (.minecraft)",
             "game_dir": self.default_mc_dir,
             "mc_version": self.version_combo.get().strip() if hasattr(self, "version_combo") else "",
-            "loader": self.loader_combo.get().strip() if hasattr(self, "loader_combo") else "fabric",
+            "loader": cur_loader,
             "ram_mb": self.config.get("ram_mb", 4096),
             "mod_count": self._count_mods_in_dir(self.default_mc_dir),
+            "ps5_controller_mode": self.ps5_mode_active and cur_loader in PS_SUPPORTED_LOADERS,
         }
         self.all_profiles.append(std_prof)
 
@@ -1374,10 +1618,11 @@ class FoxLauncher:
         for idx, p in enumerate(self.all_profiles):
             tag, fg = tag_map.get(p["type"], ("[PROFİL]", "#f8fafc"))
             active_mark = "  ★ AKTİF" if os.path.normpath(p["game_dir"]) == os.path.normpath(self.active_game_dir) else ""
+            ps_mark = "  [PS5 KONTROLCÜ]" if p.get("ps5_controller_mode") else ""
             ver_txt = f"MC {p['mc_version']}" if p.get("mc_version") else "MC ?"
             self.all_prof_listbox.insert(
                 tk.END,
-                f"{tag}  {p['name']}  —  {ver_txt} ({p.get('loader', 'fabric')})  |  {p.get('mod_count', 0)} mod{active_mark}"
+                f"{tag}  {p['name']}  —  {ver_txt} ({p.get('loader', 'fabric')})  |  {p.get('mod_count', 0)} mod{ps_mark}{active_mark}"
             )
             self.all_prof_listbox.itemconfig(idx, fg=fg)
 
@@ -1392,9 +1637,10 @@ class FoxLauncher:
             "modpack": "Modpack Profili",
             "polymc": "PolyMC Profili"
         }.get(p["type"], "Profil")
+        ps_txt = "Açık" if p.get("ps5_controller_mode") else "Kapalı"
         self.prof_detail_label.config(
             text=(
-                f"Tür: {kind}  |  Ad: {p['name']}  |  Sürüm: {p.get('mc_version') or '?'} ({p.get('loader', '-')})\n"
+                f"Tür: {kind}  |  Ad: {p['name']}  |  Sürüm: {p.get('mc_version') or '?'} ({p.get('loader', '-')})  |  PS5 Kontrolcü: {ps_txt}\n"
                 f"Klasör: {p['game_dir']}"
             )
         )
@@ -1416,6 +1662,7 @@ class FoxLauncher:
         prof_dir = os.path.join(self.custom_profiles_root, folder_name)
         os.makedirs(os.path.join(prof_dir, "mods"), exist_ok=True)
 
+        ps_ctrl = self.ps5_mode_active and (loader in PS_SUPPORTED_LOADERS)
         meta = {
             "type": "custom",
             "name": name,
@@ -1424,9 +1671,13 @@ class FoxLauncher:
             "mc_version": mc_ver,
             "loader": loader,
             "ram_mb": ram_mb,
+            "ps5_controller_mode": ps_ctrl,
         }
         with open(os.path.join(prof_dir, "profile.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=2)
+
+        if ps_ctrl:
+            self._apply_controller_mode_to_dir(prof_dir, True)
 
         self._apply_profile(meta)
         self.log(f"Yeni profil oluşturuldu: {name} (MC {mc_ver} / {loader})")
@@ -1497,11 +1748,11 @@ class FoxLauncher:
             self.ram_entry.insert(0, str(prof["ram_mb"]))
 
         tag = "PolyMC" if prof.get("type") == "polymc" else ("Modpack" if prof.get("type") == "modpack" else "Özel")
-        badge_bg = "#123524" if tag == "Modpack" else ("#361408" if tag == "Özel" else "#26103d")
+        badge_bg = "#0f2e22" if tag == "Modpack" else ("#0c2d48" if tag == "Özel" else "#23123a")
         self.active_profile_badge.config(
             text=f"{tag}: {prof['name']} ({prof.get('mc_version') or '?'})",
             bg=badge_bg,
-            fg="#fed7aa"
+            fg="#e0f2fe"
         )
         self.refresh_all_profiles()
         self.refresh_installed_mods()
@@ -1513,7 +1764,7 @@ class FoxLauncher:
         self.active_profile_info = None
         self.active_game_dir = self.default_mc_dir
         self.active_profile_badge.config(
-            text="Profil: Standart (.minecraft)", bg="#361408", fg="#fed7aa"
+            text="Profil: Standart (.minecraft)", bg="#0c2d48", fg="#e0f2fe"
         )
         self.refresh_all_profiles()
         self.refresh_installed_mods()
@@ -1612,7 +1863,7 @@ class FoxLauncher:
 
     def _make_badge_photo(self, title_text, active=True):
         size = 64
-        palette = ["#f97316", "#3b82f6", "#8b5cf6", "#10b981", "#ec4899", "#06b6d4"]
+        palette = ["#0070d1", "#f97316", "#8b5cf6", "#10b981", "#ec4899", "#06b6d4"]
         bg_hex = palette[sum(ord(c) for c in title_text) % len(palette)] if active else "#334155"
         letter = (title_text.strip()[:1] or "M").upper()
 
@@ -1789,7 +2040,7 @@ class FoxLauncher:
             self.log(text)
 
     def _animate_status_pulse(self):
-        colors = ["#fdba74", "#fb923c", "#f97316", "#fb923c"]
+        colors = ["#7dd3fc", "#38bdf8", "#0284c7", "#38bdf8"]
         if self._is_busy:
             self.status_label.config(fg=colors[self._pulse_index % len(colors)])
             self._pulse_index += 1
@@ -2058,12 +2309,17 @@ class FoxLauncher:
                 self.update_status(f"Java ({jvm_name}) indiriliyor...", also_log=True)
                 minecraft_launcher_lib.install.install_jvm_runtime(jvm_name, self.default_mc_dir, callback=callback)
 
+            jvm_args = [f"-Xmx{ram_mb}M", f"-Xms1024M"]
+            if self.ps5_mode_active and loader in PS_SUPPORTED_LOADERS:
+                self._apply_controller_mode_to_dir(self.active_game_dir, True)
+                jvm_args.append("-Dflc.ps5.controller=true")
+
             options = {
                 "username": username,
                 "uuid": "",
                 "token": "",
                 "gameDirectory": self.active_game_dir,
-                "jvmArguments": [f"-Xmx{ram_mb}M", f"-Xms1024M"],
+                "jvmArguments": jvm_args,
             }
             command = minecraft_launcher_lib.command.get_minecraft_command(launch_version_id, self.default_mc_dir, options)
 
@@ -2202,7 +2458,7 @@ class FoxLauncher:
         self.mod_title_label.config(text=f"{mod['title']}  [{mod['source']}]")
         self.mod_meta_label.config(
             text=f"Durum: {status_badge}  |  Yazar: {mod['author']}  |  İndirme: {dl_fmt}",
-            fg="#4ade80" if installed else "#fb923c"
+            fg="#4ade80" if installed else "#38bdf8"
         )
         self.mod_desc_label.config(text=f"{mod['description']}\nKategoriler: {mod['categories'] or '-'}")
         self._load_remote_logo(mod.get("icon_url", ""), mod["title"], self.mod_logo_label, "mod")
@@ -2661,6 +2917,7 @@ class FoxLauncher:
             else:
                 mc_ver, loader, loader_ver = self._install_curseforge_modpack(mp, prof_dir)
 
+            ps_ctrl = self.ps5_mode_active and (loader in PS_SUPPORTED_LOADERS)
             meta = {
                 "type": "modpack",
                 "name": mp["title"],
@@ -2671,9 +2928,13 @@ class FoxLauncher:
                 "loader": loader,
                 "loader_version": loader_ver,
                 "ram_mb": self.config.get("ram_mb", 4096),
+                "ps5_controller_mode": ps_ctrl,
             }
             with open(os.path.join(prof_dir, "profile.json"), "w", encoding="utf-8") as f:
                 json.dump(meta, f, ensure_ascii=False, indent=2)
+
+            if ps_ctrl:
+                self._apply_controller_mode_to_dir(prof_dir, True)
 
             self.root.after(0, lambda: self._apply_profile(meta))
             self.update_status(f"Modpack kuruldu ve aktif yapıldı: {mp['title']}", also_log=True)
