@@ -18,26 +18,28 @@ import requests
 import minecraft_launcher_lib
 
 # Güncelleme Sistemi Ayarları
-LAUNCHER_VERSION = "1.2.1"
+LAUNCHER_VERSION = "1.3.0"
 GITHUB_OWNER = "sadecebiri6464-jpg"
 GITHUB_REPO = "-E-YARAMAZ-SADECE-KAYNAK-KOD-SADECE-KURULUM-S-H-RBAZI-N"
 
 # Windows görev çubuğu kimliğini Tkinter'dan ÖNCE ayarla
 if sys.platform == "win32":
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FLC.FoxLauncher.Main.2")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FLC.FoxLauncher.Main.3")
     except Exception:
         pass
 
 try:
-    from PIL import Image, ImageDraw, ImageTk
+    from PIL import Image, ImageDraw, ImageTk, ImageFont
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
 
 MODRINTH_API = "https://api.modrinth.com/v2"
 CURSEFORGE_API = "https://api.curseforge.com/v1"
-HEADERS = {"User-Agent": "FLC-FoxLauncher/1.2.1"}
+DEFAULT_HEADERS = {
+    "User-Agent": f"FLC-FoxLauncher/{LAUNCHER_VERSION} (https://github.com/{GITHUB_OWNER}/{GITHUB_REPO})"
+}
 
 
 def _point_in_triangle(px, py, ax, ay, bx, by, cx, cy):
@@ -74,7 +76,7 @@ def _render_fox_rgba_pixels(size):
                 if dist >= rad - max(1.2, s * 0.045):
                     set_px(x, y, 249, 115, 22, 255)
                 else:
-                    set_px(x, y, 26, 31, 43, 255)
+                    set_px(x, y, 24, 30, 44, 255)
 
             in_left_ear = _point_in_triangle(px, py, s * 0.20, s * 0.16, s * 0.43, s * 0.34, s * 0.19, s * 0.49)
             in_right_ear = _point_in_triangle(px, py, s * 0.80, s * 0.16, s * 0.57, s * 0.34, s * 0.81, s * 0.49)
@@ -152,7 +154,7 @@ def create_tk_fox_photo(size=38):
             idx = (y * size + x) * 4
             b, g, r, a = bgra[idx], bgra[idx + 1], bgra[idx + 2], bgra[idx + 3]
             if a == 0:
-                row_colors.append("#0f131a")
+                row_colors.append("#0b0f17")
             else:
                 row_colors.append(f"#{r:02x}{g:02x}{b:02x}")
         rows.append("{" + " ".join(row_colors) + "}")
@@ -160,27 +162,30 @@ def create_tk_fox_photo(size=38):
     return photo
 
 
-class SoftButton(tk.Canvas):
-    """Yumuşak yuvarlatılmış, animasyonlu ve asla kilitlenmeyen buton."""
+class ModernButton(tk.Canvas):
+    """Yuvarlatılmış köşeli, akıcı renk geçişli ve kilitlenmeyen modern buton."""
 
     def __init__(self, parent, text, command, bg="#f97316", hover_bg="#fb923c",
-                 active_bg="#ea580c", fg="#ffffff", height=36, radius=12, font=("Segoe UI", 9, "bold")):
+                 active_bg="#ea580c", fg="#ffffff", border_color="",
+                 height=36, radius=10, font=("Segoe UI", 9, "bold")):
         super().__init__(parent, height=height, highlightthickness=0, bd=0, cursor="hand2")
         self.command = command
         self.bg_color = bg
         self.hover_bg = hover_bg
         self.active_bg = active_bg
         self.fg_color = fg
+        self.border_color = border_color
         self.radius = radius
         self.font = font
         self.enabled = True
         self._current_bg = bg
+        self._anim_after_id = None
         self.text = text
 
         try:
             self.configure(bg=parent.cget("bg"))
         except Exception:
-            self.configure(bg="#171c26")
+            self.configure(bg="#131924")
 
         self.bind("<Configure>", self._redraw)
         self.bind("<Enter>", lambda e: self._animate_color(self.hover_bg) if self.enabled else None)
@@ -195,50 +200,69 @@ class SoftButton(tk.Canvas):
     def _rgb_to_hex(self, rgb):
         return "#{:02x}{:02x}{:02x}".format(*[max(0, min(255, int(c))) for c in rgb])
 
-    def _animate_color(self, target_hex, step=0, steps=5):
+    def _animate_color(self, target_hex):
+        if self._anim_after_id:
+            try:
+                self.after_cancel(self._anim_after_id)
+            except Exception:
+                pass
         start = self._hex_to_rgb(self._current_bg)
         end = self._hex_to_rgb(target_hex)
+        steps = 5
 
         def _tick(i):
             if i > steps:
+                self._anim_after_id = None
                 return
             t = i / steps
             mixed = tuple(start[k] + (end[k] - start[k]) * t for k in range(3))
             self._current_bg = self._rgb_to_hex(mixed)
             self._redraw()
-            self.after(15, lambda: _tick(i + 1))
+            self._anim_after_id = self.after(14, lambda: _tick(i + 1))
 
-        _tick(step)
+        _tick(1)
 
     def _redraw(self, event=None):
         self.delete("all")
         w = max(self.winfo_width(), 36)
         h = max(self.winfo_height(), 24)
         r = min(self.radius, w // 2, h // 2)
-        fill = self._current_bg if self.enabled else "#334155"
+        fill = self._current_bg if self.enabled else "#273142"
+        outline = self.border_color if (self.border_color and self.enabled) else fill
 
         self.create_rectangle(r, 0, w - r, h, fill=fill, outline="")
         self.create_rectangle(0, r, w, h - r, fill=fill, outline="")
         for cx, cy in [(0, 0), (w - 2 * r, 0), (0, h - 2 * r), (w - 2 * r, h - 2 * r)]:
             self.create_oval(cx, cy, cx + 2 * r, cy + 2 * r, fill=fill, outline="")
 
-        self.create_text(w // 2, h // 2, text=self.text,
-                         fill=self.fg_color if self.enabled else "#94a3b8", font=self.font)
+        if outline != fill:
+            self.create_line(r, 0, w - r, 0, fill=outline)
+            self.create_line(r, h - 1, w - r, h - 1, fill=outline)
+            self.create_line(0, r, 0, h - r, fill=outline)
+            self.create_line(w - 1, r, w - 1, h - r, fill=outline)
+
+        self.create_text(
+            w // 2, h // 2,
+            text=self.text,
+            fill=self.fg_color if self.enabled else "#64748b",
+            font=self.font
+        )
 
     def set_text(self, text):
         self.text = text
         self._redraw()
 
-    def set_colors(self, bg, hover_bg, active_bg):
+    def set_colors(self, bg, hover_bg, active_bg, border_color=""):
         self.bg_color = bg
         self.hover_bg = hover_bg
         self.active_bg = active_bg
-        self._current_bg = bg if self.enabled else "#334155"
+        self.border_color = border_color
+        self._current_bg = bg if self.enabled else "#273142"
         self._redraw()
 
     def set_enabled(self, enabled):
         self.enabled = enabled
-        self._current_bg = self.bg_color if enabled else "#334155"
+        self._current_bg = self.bg_color if enabled else "#273142"
         self._redraw()
 
     def _on_press(self, event):
@@ -257,20 +281,29 @@ class SoftButton(tk.Canvas):
 class FoxLauncher:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"FOXLAUNCHER (FLC v{LAUNCHER_VERSION})")
-        self.root.geometry("1150x750")
-        self.root.minsize(920, 620)
+        self.root.title(f"FOXLAUNCHER — FLC v{LAUNCHER_VERSION}")
+        self.root.geometry("1200x770")
+        self.root.minsize(960, 640)
         self.root.resizable(True, True)
 
-        self.bg_main = "#0f131a"
-        self.bg_card = "#171c26"
-        self.bg_input = "#222938"
+        # Modern Slate + Amber/Orange Palet
+        self.bg_main = "#0b0f17"
+        self.bg_card = "#131924"
+        self.bg_surface = "#0f141e"
+        self.bg_input = "#1c2433"
+        self.border_subtle = "#232d3f"
         self.accent_fox = "#f97316"
+        self.accent_fox_soft = "#fb923c"
         self.accent_blue = "#3b82f6"
         self.accent_purple = "#8b5cf6"
-        self.text_main = "#f1f5f9"
-        self.text_muted = "#94a3b8"
+        self.accent_green = "#16a34a"
+        self.text_main = "#f8fafc"
+        self.text_secondary = "#cbd5e1"
+        self.text_muted = "#8b9bb4"
         self.root.configure(bg=self.bg_main)
+
+        self.http = requests.Session()
+        self.http.headers.update(DEFAULT_HEADERS)
 
         self.default_mc_dir = minecraft_launcher_lib.utils.get_minecraft_directory()
         self.custom_profiles_root = os.path.join(self.default_mc_dir, "flc_profiles")
@@ -301,6 +334,13 @@ class FoxLauncher:
         self._setup_styles()
         self._show_splash_animation()
 
+    def _make_card(self, parent, padx=14, pady=12, bg=None):
+        card_bg = bg or self.bg_card
+        outer = tk.Frame(parent, bg=self.border_subtle, padx=1, pady=1)
+        inner = tk.Frame(outer, bg=card_bg, padx=padx, pady=pady)
+        inner.pack(fill="both", expand=True)
+        return outer, inner
+
     def _apply_window_icons(self):
         self.header_logo = create_tk_fox_photo(38)
         self.win_icon_32 = create_tk_fox_photo(32)
@@ -311,7 +351,7 @@ class FoxLauncher:
         except Exception:
             pass
 
-        ico_path = os.path.join(self.default_mc_dir, "flc_fox_v2.ico")
+        ico_path = os.path.join(self.default_mc_dir, "flc_fox_v3.ico")
         try:
             write_fox_ico_file(ico_path)
             self.root.iconbitmap(ico_path)
@@ -395,23 +435,23 @@ class FoxLauncher:
         canvas = tk.Canvas(self.splash_frame, width=460, height=320, bg=self.bg_main, highlightthickness=0)
         canvas.place(relx=0.5, rely=0.48, anchor="center")
 
-        total_steps = 24
+        total_steps = 22
 
         def _animate(step=0):
             canvas.delete("all")
             t = step / total_steps
             ease = 1 - (1 - t) ** 3
-            cx, cy = 230, 108 + int((1 - ease) * 18)
+            cx, cy = 230, 108 + int((1 - ease) * 16)
 
-            self._draw_splash_fox(canvas, cx, cy, 0.74 + 0.26 * ease)
+            self._draw_splash_fox(canvas, cx, cy, 0.76 + 0.24 * ease)
 
             canvas.create_text(230, 184, text="FOXLAUNCHER", fill="#f8fafc",
-                               font=("Segoe UI", 20, "bold"))
-            canvas.create_text(230, 210, text=f"FLC v{LAUNCHER_VERSION}  •  Hızlı & Modüler Minecraft Başlatıcı",
+                               font=("Segoe UI", 21, "bold"))
+            canvas.create_text(230, 210, text=f"FLC v{LAUNCHER_VERSION}  •  Modern Minecraft Başlatıcı",
                                fill="#fb923c", font=("Segoe UI", 9, "bold"))
 
-            bar_x1, bar_y1, bar_x2, bar_y2 = 85, 240, 375, 250
-            canvas.create_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, fill="#1e2530", outline="")
+            bar_x1, bar_y1, bar_x2, bar_y2 = 90, 240, 370, 248
+            canvas.create_rectangle(bar_x1, bar_y1, bar_x2, bar_y2, fill="#1b2332", outline="")
             fill_w = int((bar_x2 - bar_x1) * ease)
             if fill_w > 2:
                 canvas.create_rectangle(bar_x1, bar_y1, bar_x1 + fill_w, bar_y2, fill="#f97316", outline="")
@@ -419,7 +459,7 @@ class FoxLauncher:
             if step < total_steps:
                 self.root.after(14, lambda: _animate(step + 1))
             else:
-                self.root.after(60, self._finish_splash)
+                self.root.after(50, self._finish_splash)
 
         _animate(0)
 
@@ -436,7 +476,7 @@ class FoxLauncher:
         if self.config.get("auto_update_check", True):
             threading.Thread(target=self._check_for_updates_background, args=(False,), daemon=True).start()
 
-    # --- OTOMATİK GÜNCELLEME SİSTEMİ (CACHE-BUSTER + SHA KONTROLÜ) ---
+    # --- OTOMATİK GÜNCELLEME SİSTEMİ ---
     def _parse_version_tuple(self, ver_str):
         nums = [int(x) for x in re.findall(r"\d+", ver_str or "0")]
         return tuple(nums) if nums else (0,)
@@ -461,7 +501,6 @@ class FoxLauncher:
         }
         raw_urls = []
 
-        # 1. Önce GitHub API ile en son commit SHA'sını al (CDN önbelleğini tamamen aşar)
         for branch in ("main", "master"):
             commit_api = f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/commits/{branch}?t={ts}"
             try:
@@ -480,19 +519,18 @@ class FoxLauncher:
                             raw_urls.append(
                                 f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/{latest_sha}/{path}?t={ts}"
                             )
-                    for fallback in ("FoxLauncher.py", "launcher.py", "foxlauncher.py", "main.py"):
+                    for fallback in ("FoxLauncher.py", "launcher.py", "foxlauncher.py", "main.py", "ana"):
                         raw_urls.append(
                             f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/{latest_sha}/{fallback}?t={ts}"
                         )
                     if raw_urls:
                         break
             except Exception as e:
-                self.log(f"[GÜNCELLEME] GitHub API ({branch}) kontrol detayı: {e}")
+                self.log(f"[GÜNCELLEME] GitHub API ({branch}) detayı: {e}")
                 continue
 
-        # 2. Yedek dal URL'leri
         for branch in ("main", "master"):
-            for fallback in ("FoxLauncher.py", "launcher.py", "foxlauncher.py", "main.py"):
+            for fallback in ("FoxLauncher.py", "launcher.py", "foxlauncher.py", "main.py", "ana"):
                 raw_urls.append(
                     f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/{branch}/{fallback}?t={ts}"
                 )
@@ -609,18 +647,27 @@ class FoxLauncher:
             foreground=self.text_main,
             arrowcolor=self.accent_fox,
             borderwidth=0,
-            padding=5
+            padding=6
         )
         style.map(
             "TCombobox",
             fieldbackground=[("readonly", self.bg_input)],
             foreground=[("readonly", self.text_main)]
         )
-        style.configure("TNotebook", background=self.bg_card, borderwidth=0)
-        style.configure("TNotebook.Tab", background=self.bg_input, foreground=self.text_muted,
-                        padding=[12, 7], font=("Segoe UI", 9, "bold"), borderwidth=0)
-        style.map("TNotebook.Tab", background=[("selected", self.accent_fox)],
-                  foreground=[("selected", "#ffffff")])
+        style.configure("TNotebook", background=self.bg_main, borderwidth=0, tabmargins=[0, 0, 0, 8])
+        style.configure(
+            "TNotebook.Tab",
+            background=self.bg_card,
+            foreground=self.text_muted,
+            padding=[16, 9],
+            font=("Segoe UI", 9, "bold"),
+            borderwidth=0
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[("selected", self.accent_fox)],
+            foreground=[("selected", "#ffffff")]
+        )
 
     def _load_config(self):
         default_data = {
@@ -659,39 +706,53 @@ class FoxLauncher:
         os.makedirs(mods, exist_ok=True)
         return mods
 
+    def _count_mods_in_dir(self, game_dir):
+        mods_dir = os.path.join(game_dir, "mods")
+        if not os.path.isdir(mods_dir):
+            return 0
+        return len([f for f in os.listdir(mods_dir) if f.lower().endswith((".jar", ".jar.disabled"))])
+
     def _build_ui(self):
-        header = tk.Frame(self.root, bg=self.bg_card, padx=18, pady=10)
-        header.pack(fill="x", padx=12, pady=(10, 4))
+        # Üst Başlık Çubuğu
+        header_outer, header = self._make_card(self.root, padx=18, pady=10)
+        header_outer.pack(fill="x", padx=14, pady=(12, 6))
 
         if self.header_logo:
             tk.Label(header, image=self.header_logo, bg=self.bg_card).pack(side="left", padx=(0, 10))
 
-        tk.Label(header, text="FOXLAUNCHER", font=("Segoe UI", 16, "bold"),
+        title_box = tk.Frame(header, bg=self.bg_card)
+        title_box.pack(side="left")
+        tk.Label(title_box, text="FOXLAUNCHER", font=("Segoe UI", 16, "bold"),
                  fg=self.accent_fox, bg=self.bg_card).pack(side="left")
-        tk.Label(header, text=f"  FLC v{LAUNCHER_VERSION}", font=("Segoe UI", 10, "bold"),
-                 fg=self.text_muted, bg=self.bg_card).pack(side="left", pady=(4, 0))
+        tk.Label(title_box, text=f"  v{LAUNCHER_VERSION}", font=("Segoe UI", 9, "bold"),
+                 fg=self.text_muted, bg=self.bg_card).pack(side="left", pady=(5, 0))
 
         self.active_profile_badge = tk.Label(
-            header, text="Aktif Profil: Standart (.minecraft)", font=("Segoe UI", 9, "bold"),
-            fg="#fed7aa", bg="#431407", padx=12, pady=4
+            header, text="Profil: Standart (.minecraft)", font=("Segoe UI", 9, "bold"),
+            fg="#fed7aa", bg="#361408", padx=12, pady=5
         )
         self.active_profile_badge.pack(side="left", padx=(18, 0))
 
-        fs_btn = SoftButton(header, text="Tam Ekran (F11)", command=self.toggle_fullscreen,
-                            bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b",
-                            height=32, radius=12, font=("Segoe UI", 8, "bold"))
-        fs_btn.configure(width=120)
+        fs_btn = ModernButton(
+            header, text="Tam Ekran", command=self.toggle_fullscreen,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=32, radius=10, font=("Segoe UI", 8, "bold")
+        )
+        fs_btn.configure(width=98)
         fs_btn.pack(side="right")
 
-        upd_btn = SoftButton(header, text="Güncelleme Denetle", command=self.manual_check_updates,
-                             bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
-                             height=32, radius=12, font=("Segoe UI", 8, "bold"))
-        upd_btn.configure(width=135)
+        upd_btn = ModernButton(
+            header, text="Güncelleme Denetle", command=self.manual_check_updates,
+            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
+            height=32, radius=10, font=("Segoe UI", 8, "bold")
+        )
+        upd_btn.configure(width=136)
         upd_btn.pack(side="right", padx=(0, 8))
 
         self.root.bind("<F11>", lambda e: self.toggle_fullscreen())
 
-        body = tk.Frame(self.root, bg=self.bg_main, padx=12, pady=6)
+        # Ana Gövde
+        body = tk.Frame(self.root, bg=self.bg_main, padx=14, pady=6)
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=4)
         body.columnconfigure(1, weight=6)
@@ -699,44 +760,51 @@ class FoxLauncher:
 
         # --- SOL PANEL ---
         left_panel = tk.Frame(body, bg=self.bg_main)
-        left_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        left_panel.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
         left_panel.rowconfigure(3, weight=1)
         left_panel.columnconfigure(0, weight=1)
 
         # 1. Hesap Kartı
-        acc_card = tk.Frame(left_panel, bg=self.bg_card, padx=14, pady=12)
-        acc_card.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        acc_outer, acc_card = self._make_card(left_panel, padx=14, pady=11)
+        acc_outer.grid(row=0, column=0, sticky="ew", pady=(0, 8))
 
-        tk.Label(acc_card, text="ÖZEL HESAPLAR", font=("Segoe UI", 9, "bold"),
-                 fg=self.accent_fox, bg=self.bg_card).pack(anchor="w")
+        tk.Label(acc_card, text="HESAP YÖNETİMİ", font=("Segoe UI", 8, "bold"),
+                 fg=self.accent_fox_soft, bg=self.bg_card).pack(anchor="w")
 
         acc_row = tk.Frame(acc_card, bg=self.bg_card)
-        acc_row.pack(fill="x", pady=(6, 6))
+        acc_row.pack(fill="x", pady=(6, 7))
         self.account_combo = ttk.Combobox(acc_row, state="readonly", font=("Segoe UI", 9))
         self.account_combo.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.account_combo.bind("<<ComboboxSelected>>", self._on_account_selected)
 
-        del_acc_btn = SoftButton(acc_row, text="Sil", command=self.delete_account,
-                                 bg="#7f1d1d", hover_bg="#991b1b", active_bg="#450a0a",
-                                 height=30, radius=10, font=("Segoe UI", 8, "bold"))
+        del_acc_btn = ModernButton(
+            acc_row, text="Sil", command=self.delete_account,
+            bg="#451318", hover_bg="#7f1d1d", active_bg="#2b090c",
+            border_color="#7f1d1d", height=30, radius=9, font=("Segoe UI", 8, "bold")
+        )
         del_acc_btn.configure(width=54)
         del_acc_btn.pack(side="left")
 
         new_acc_row = tk.Frame(acc_card, bg=self.bg_card)
         new_acc_row.pack(fill="x")
-        self.new_account_entry = tk.Entry(new_acc_row, bg=self.bg_input, fg=self.text_main,
-                                          insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 9))
+        self.new_account_entry = tk.Entry(
+            new_acc_row, bg=self.bg_input, fg=self.text_main,
+            insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 9)
+        )
         self.new_account_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.new_account_entry.bind("<Return>", lambda e: self.add_account())
 
-        add_acc_btn = SoftButton(new_acc_row, text="+ Hesap Ekle", command=self.add_account,
-                                 bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
-                                 height=30, radius=10, font=("Segoe UI", 8, "bold"))
-        add_acc_btn.configure(width=98)
+        add_acc_btn = ModernButton(
+            new_acc_row, text="+ Ekle", command=self.add_account,
+            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
+            height=30, radius=9, font=("Segoe UI", 8, "bold")
+        )
+        add_acc_btn.configure(width=76)
         add_acc_btn.pack(side="left")
 
         # 2. Sürüm & Loader & RAM Kartı
-        ver_card = tk.Frame(left_panel, bg=self.bg_card, padx=14, pady=12)
-        ver_card.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        ver_outer, ver_card = self._make_card(left_panel, padx=14, pady=11)
+        ver_outer.grid(row=1, column=0, sticky="ew", pady=(0, 8))
         ver_card.columnconfigure(0, weight=2)
         ver_card.columnconfigure(1, weight=2)
         ver_card.columnconfigure(2, weight=1)
@@ -761,64 +829,72 @@ class FoxLauncher:
         self.loader_combo.grid(row=1, column=1, sticky="ew", padx=(8, 0), pady=(4, 8))
 
         self.ram_entry = tk.Entry(ver_card, bg=self.bg_input, fg=self.text_main, width=7,
-                                  insertbackground=self.text_main, relief="flat", bd=5, font=("Segoe UI", 9))
+                                  insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 9))
         self.ram_entry.insert(0, str(self.config.get("ram_mb", 4096)))
         self.ram_entry.grid(row=1, column=2, sticky="ew", padx=(8, 0), pady=(4, 8))
 
         self.check_assets_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(ver_card, text="Ses/Asset bütünlüğünü zorla kontrol et (yavaşlatır)",
-                       variable=self.check_assets_var, bg=self.bg_card, fg=self.text_muted,
-                       selectcolor=self.bg_input, activebackground=self.bg_card,
-                       activeforeground=self.text_main, font=("Segoe UI", 8)).grid(row=2, column=0, columnspan=3, sticky="w")
+        tk.Checkbutton(
+            ver_card, text="Ses/Asset bütünlüğünü zorla kontrol et",
+            variable=self.check_assets_var, bg=self.bg_card, fg=self.text_muted,
+            selectcolor=self.bg_input, activebackground=self.bg_card,
+            activeforeground=self.text_main, font=("Segoe UI", 8)
+        ).grid(row=2, column=0, columnspan=3, sticky="w")
 
         # 3. Başlat & Zorla Kapat Kartı
-        launch_card = tk.Frame(left_panel, bg=self.bg_card, padx=14, pady=12)
-        launch_card.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        launch_outer, launch_card = self._make_card(left_panel, padx=14, pady=12)
+        launch_outer.grid(row=2, column=0, sticky="ew", pady=(0, 8))
 
-        self.status_label = tk.Label(launch_card, text="Sürümler yükleniyor...", font=("Segoe UI", 9, "bold"),
-                                     fg="#fdba74", bg=self.bg_card, wraplength=360, justify="left")
+        self.status_label = tk.Label(
+            launch_card, text="Sürümler yükleniyor...", font=("Segoe UI", 9, "bold"),
+            fg="#fdba74", bg=self.bg_card, wraplength=360, justify="left"
+        )
         self.status_label.pack(anchor="w", pady=(0, 8))
 
         launch_btn_row = tk.Frame(launch_card, bg=self.bg_card)
         launch_btn_row.pack(fill="x")
 
-        self.play_btn = SoftButton(
-            launch_btn_row, text="OYNA (FLC BAŞLAT)", command=self.start_launch_thread,
-            bg="#ea580c", hover_bg="#f97316", active_bg="#c2410c", height=42, radius=14,
+        self.play_btn = ModernButton(
+            launch_btn_row, text="OYNA", command=self.start_launch_thread,
+            bg="#ea580c", hover_bg="#f97316", active_bg="#c2410c", height=42, radius=11,
             font=("Segoe UI", 10, "bold")
         )
         self.play_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        self.kill_btn = SoftButton(
-            launch_btn_row, text="Zorla Kapat", command=self.force_close_game,
-            bg="#991b1b", hover_bg="#dc2626", active_bg="#7f1d1d", height=42, radius=14,
-            font=("Segoe UI", 9, "bold")
+        self.kill_btn = ModernButton(
+            launch_btn_row, text="Kapat", command=self.force_close_game,
+            bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
+            border_color="#7f1d1d", height=42, radius=11, font=("Segoe UI", 9, "bold")
         )
-        self.kill_btn.configure(width=105)
+        self.kill_btn.configure(width=84)
         self.kill_btn.set_enabled(False)
         self.kill_btn.pack(side="left")
 
         # 4. Canlı Log Kartı
-        log_card = tk.Frame(left_panel, bg=self.bg_card, padx=14, pady=10)
-        log_card.grid(row=3, column=0, sticky="nsew")
+        log_outer, log_card = self._make_card(left_panel, padx=14, pady=10)
+        log_outer.grid(row=3, column=0, sticky="nsew")
         log_card.rowconfigure(1, weight=1)
         log_card.columnconfigure(0, weight=1)
 
         log_top = tk.Frame(log_card, bg=self.bg_card)
-        log_top.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        tk.Label(log_top, text="CANLI LOGLAR", font=("Segoe UI", 9, "bold"),
+        log_top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        tk.Label(log_top, text="CANLI KONSOL", font=("Segoe UI", 8, "bold"),
                  fg="#5eead4", bg=self.bg_card).pack(side="left")
 
-        clr_btn = SoftButton(log_top, text="Temizle", command=self.clear_logs,
-                             bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b",
-                             height=24, radius=9, font=("Segoe UI", 8))
-        clr_btn.configure(width=64)
+        clr_btn = ModernButton(
+            log_top, text="Temizle", command=self.clear_logs,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=24, radius=8, font=("Segoe UI", 8, "bold")
+        )
+        clr_btn.configure(width=66)
         clr_btn.pack(side="right")
 
         scroll = tk.Scrollbar(log_card)
         scroll.grid(row=1, column=1, sticky="ns")
-        self.log_text = tk.Text(log_card, bg="#0b0e13", fg="#d4d4d4", font=("Consolas", 8),
-                                state="disabled", wrap="word", yscrollcommand=scroll.set, relief="flat", bd=6)
+        self.log_text = tk.Text(
+            log_card, bg=self.bg_surface, fg="#d4d4d4", font=("Consolas", 8),
+            state="disabled", wrap="word", yscrollcommand=scroll.set, relief="flat", bd=6
+        )
         self.log_text.grid(row=1, column=0, sticky="nsew")
         scroll.config(command=self.log_text.yview)
 
@@ -826,9 +902,9 @@ class FoxLauncher:
         right_panel = ttk.Notebook(body)
         right_panel.grid(row=0, column=1, sticky="nsew")
 
-        # SEKME 1: Mod İndir & Detaylar
-        search_tab = tk.Frame(right_panel, bg=self.bg_card, padx=14, pady=12)
-        right_panel.add(search_tab, text=" Mod İndir ")
+        # SEKME 1: Mod İndir
+        search_outer, search_tab = self._make_card(right_panel, padx=14, pady=12)
+        right_panel.add(search_outer, text=" Mod İndir ")
 
         row1 = tk.Frame(search_tab, bg=self.bg_card)
         row1.pack(fill="x", pady=(0, 8))
@@ -837,65 +913,74 @@ class FoxLauncher:
         self.source_combo.current(0)
         self.source_combo.pack(side="left", padx=(0, 8))
 
-        self.mod_search_entry = tk.Entry(row1, bg=self.bg_input, fg=self.text_main,
-                                         insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 10))
+        self.mod_search_entry = tk.Entry(
+            row1, bg=self.bg_input, fg=self.text_main,
+            insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 10)
+        )
         self.mod_search_entry.insert(0, "sodium")
         self.mod_search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.mod_search_entry.bind("<Return>", lambda e: self.start_search_thread())
 
-        search_btn = SoftButton(row1, text="Ara", command=self.start_search_thread,
-                                bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
-                                height=32, radius=11, font=("Segoe UI", 9, "bold"))
+        search_btn = ModernButton(
+            row1, text="Ara", command=self.start_search_thread,
+            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb",
+            height=32, radius=10, font=("Segoe UI", 9, "bold")
+        )
         search_btn.configure(width=76)
         search_btn.pack(side="left")
 
         row2 = tk.Frame(search_tab, bg=self.bg_card)
         row2.pack(fill="x", pady=(0, 8))
-        tk.Label(row2, text="CurseForge API Key (opsiyonel):", fg=self.text_muted,
+        tk.Label(row2, text="CurseForge API Key:", fg=self.text_muted,
                  bg=self.bg_card, font=("Segoe UI", 8)).pack(side="left")
         self.cf_key_entry = tk.Entry(row2, bg=self.bg_input, fg=self.text_main, show="*",
-                                     relief="flat", bd=4, font=("Segoe UI", 8))
+                                     relief="flat", bd=5, font=("Segoe UI", 8))
         self.cf_key_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        self.results_listbox = tk.Listbox(search_tab, height=7, bg=self.bg_input, fg=self.text_main,
-                                          selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-                                          selectbackground=self.accent_fox, highlightthickness=0)
+        self.results_listbox = tk.Listbox(
+            search_tab, height=7, bg=self.bg_surface, fg=self.text_main,
+            selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
+            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+        )
         self.results_listbox.pack(fill="both", expand=True, pady=(0, 10))
         self.results_listbox.bind("<<ListboxSelect>>", self.on_mod_result_select)
 
-        detail_card = tk.Frame(search_tab, bg="#11161f", padx=12, pady=10)
+        detail_card = tk.Frame(search_tab, bg=self.bg_surface, padx=12, pady=10,
+                               highlightthickness=1, highlightbackground=self.border_subtle)
         detail_card.pack(fill="x", pady=(0, 10))
 
         self.mod_logo_label = tk.Label(detail_card, text="MOD\nLOGOSU", width=10, height=5,
-                                       bg="#1e2633", fg="#64748b", font=("Segoe UI", 8, "bold"))
+                                       bg=self.bg_input, fg="#64748b", font=("Segoe UI", 8, "bold"))
         self.mod_logo_label.pack(side="left", padx=(0, 12))
 
-        info_col = tk.Frame(detail_card, bg="#11161f")
+        info_col = tk.Frame(detail_card, bg=self.bg_surface)
         info_col.pack(side="left", fill="both", expand=True)
 
         self.mod_title_label = tk.Label(info_col, text="Bir mod seçerek logosunu ve bilgilerini görüntüle",
-                                        font=("Segoe UI", 11, "bold"), fg="#f8fafc", bg="#11161f", anchor="w")
+                                        font=("Segoe UI", 11, "bold"), fg="#f8fafc", bg=self.bg_surface, anchor="w")
         self.mod_title_label.pack(fill="x")
 
         self.mod_meta_label = tk.Label(info_col, text="Durum: -  |  Yazar: -  |  İndirme: -",
-                                       font=("Segoe UI", 8, "bold"), fg="#fb923c", bg="#11161f", anchor="w")
+                                       font=("Segoe UI", 8, "bold"), fg="#fb923c", bg=self.bg_surface, anchor="w")
         self.mod_meta_label.pack(fill="x", pady=(2, 4))
 
-        self.mod_desc_label = tk.Label(info_col, text="Arama listesinden herhangi bir moda tıkladığında açıklaması ve yüklü olup olmadığı burada görünür.",
-                                       font=("Segoe UI", 9), fg="#cbd5e1", bg="#11161f",
-                                       wraplength=430, justify="left", anchor="w")
+        self.mod_desc_label = tk.Label(
+            info_col, text="Arama listesinden herhangi bir moda tıkladığında açıklaması ve yüklü olup olmadığı görünür.",
+            font=("Segoe UI", 9), fg=self.text_secondary, bg=self.bg_surface,
+            wraplength=430, justify="left", anchor="w"
+        )
         self.mod_desc_label.pack(fill="x")
 
-        self.dl_mod_btn = SoftButton(
-            search_tab, text="Seçili Modu + Gerekli Bağımlılıkları Aktif Profile İndir",
+        self.dl_mod_btn = ModernButton(
+            search_tab, text="Seçili Modu + Bağımlılıkları İndir",
             command=self.start_mod_download_thread,
-            bg="#16a34a", hover_bg="#22c55e", active_bg="#15803d", height=38, radius=13
+            bg=self.accent_green, hover_bg="#22c55e", active_bg="#15803d", height=38, radius=11
         )
         self.dl_mod_btn.pack(fill="x")
 
-        # SEKME 2: Modpack İndir (Modrinth + CurseForge)
-        modpack_tab = tk.Frame(right_panel, bg=self.bg_card, padx=14, pady=12)
-        right_panel.add(modpack_tab, text=" Modpack İndir ")
+        # SEKME 2: Modpack İndir
+        modpack_outer, modpack_tab = self._make_card(right_panel, padx=14, pady=12)
+        right_panel.add(modpack_outer, text=" Modpack İndir ")
 
         mp_row1 = tk.Frame(modpack_tab, bg=self.bg_card)
         mp_row1.pack(fill="x", pady=(0, 8))
@@ -904,80 +989,92 @@ class FoxLauncher:
         self.mp_source_combo.current(0)
         self.mp_source_combo.pack(side="left", padx=(0, 8))
 
-        self.mp_search_entry = tk.Entry(mp_row1, bg=self.bg_input, fg=self.text_main,
-                                        insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 10))
+        self.mp_search_entry = tk.Entry(
+            mp_row1, bg=self.bg_input, fg=self.text_main,
+            insertbackground=self.text_main, relief="flat", bd=6, font=("Segoe UI", 10)
+        )
         self.mp_search_entry.insert(0, "Fabulously Optimized")
         self.mp_search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.mp_search_entry.bind("<Return>", lambda e: self.start_modpack_search_thread())
 
-        mp_search_btn = SoftButton(mp_row1, text="Ara", command=self.start_modpack_search_thread,
-                                   bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
-                                   height=32, radius=11, font=("Segoe UI", 9, "bold"))
+        mp_search_btn = ModernButton(
+            mp_row1, text="Ara", command=self.start_modpack_search_thread,
+            bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
+            height=32, radius=10, font=("Segoe UI", 9, "bold")
+        )
         mp_search_btn.configure(width=76)
         mp_search_btn.pack(side="left")
 
         mp_row2 = tk.Frame(modpack_tab, bg=self.bg_card)
         mp_row2.pack(fill="x", pady=(0, 8))
-        tk.Label(mp_row2, text="CurseForge API Key (CF modpack için):", fg=self.text_muted,
+        tk.Label(mp_row2, text="CurseForge API Key:", fg=self.text_muted,
                  bg=self.bg_card, font=("Segoe UI", 8)).pack(side="left")
         self.mp_cf_key_entry = tk.Entry(mp_row2, bg=self.bg_input, fg=self.text_main, show="*",
-                                        relief="flat", bd=4, font=("Segoe UI", 8))
+                                        relief="flat", bd=5, font=("Segoe UI", 8))
         self.mp_cf_key_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        self.mp_results_listbox = tk.Listbox(modpack_tab, height=7, bg=self.bg_input, fg=self.text_main,
-                                             selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-                                             selectbackground=self.accent_purple, highlightthickness=0)
+        self.mp_results_listbox = tk.Listbox(
+            modpack_tab, height=7, bg=self.bg_surface, fg=self.text_main,
+            selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
+            selectbackground=self.accent_purple, highlightthickness=1, highlightbackground=self.border_subtle
+        )
         self.mp_results_listbox.pack(fill="both", expand=True, pady=(0, 10))
         self.mp_results_listbox.bind("<<ListboxSelect>>", self.on_modpack_select)
 
-        mp_detail = tk.Frame(modpack_tab, bg="#11161f", padx=12, pady=10)
+        mp_detail = tk.Frame(modpack_tab, bg=self.bg_surface, padx=12, pady=10,
+                             highlightthickness=1, highlightbackground=self.border_subtle)
         mp_detail.pack(fill="x", pady=(0, 10))
 
         self.mp_logo_label = tk.Label(mp_detail, text="PACK\nLOGOSU", width=10, height=5,
-                                      bg="#1e2633", fg="#64748b", font=("Segoe UI", 8, "bold"))
+                                      bg=self.bg_input, fg="#64748b", font=("Segoe UI", 8, "bold"))
         self.mp_logo_label.pack(side="left", padx=(0, 12))
 
-        mp_info = tk.Frame(mp_detail, bg="#11161f")
+        mp_info = tk.Frame(mp_detail, bg=self.bg_surface)
         mp_info.pack(side="left", fill="both", expand=True)
 
         self.mp_title_label = tk.Label(mp_info, text="Bir modpack seçerek ayrıntılarını görüntüle",
-                                       font=("Segoe UI", 11, "bold"), fg="#f8fafc", bg="#11161f", anchor="w")
+                                       font=("Segoe UI", 11, "bold"), fg="#f8fafc", bg=self.bg_surface, anchor="w")
         self.mp_title_label.pack(fill="x")
 
         self.mp_meta_label = tk.Label(mp_info, text="Kaynak: -  |  Yazar: -  |  İndirme: -",
-                                      font=("Segoe UI", 8, "bold"), fg="#c4b5fd", bg="#11161f", anchor="w")
+                                      font=("Segoe UI", 8, "bold"), fg="#c4b5fd", bg=self.bg_surface, anchor="w")
         self.mp_meta_label.pack(fill="x", pady=(2, 4))
 
-        self.mp_desc_label = tk.Label(mp_info, text="Seçilen modpack yeni bir profil olarak kurulur, modları ve override dosyaları indirilir.",
-                                      font=("Segoe UI", 9), fg="#cbd5e1", bg="#11161f",
-                                      wraplength=430, justify="left", anchor="w")
+        self.mp_desc_label = tk.Label(
+            mp_info, text="Seçilen modpack yeni bir profil olarak kurulur, modları ve override dosyaları indirilir.",
+            font=("Segoe UI", 9), fg=self.text_secondary, bg=self.bg_surface,
+            wraplength=430, justify="left", anchor="w"
+        )
         self.mp_desc_label.pack(fill="x")
 
-        self.dl_mp_btn = SoftButton(
-            modpack_tab, text="Seçili Modpack'i Yeni Profil Olarak İndir ve Kur",
+        self.dl_mp_btn = ModernButton(
+            modpack_tab, text="Modpack'i Yeni Profil Olarak Kur",
             command=self.start_modpack_install_thread,
-            bg="#16a34a", hover_bg="#22c55e", active_bg="#15803d", height=38, radius=13
+            bg=self.accent_green, hover_bg="#22c55e", active_bg="#15803d", height=38, radius=11
         )
         self.dl_mp_btn.pack(fill="x")
 
-        # SEKME 3: Tüm Profiller (Özel + PolyMC Karışık)
-        profiles_tab = tk.Frame(right_panel, bg=self.bg_card, padx=14, pady=12)
-        right_panel.add(profiles_tab, text=" Profiller ")
+        # SEKME 3: Profiller
+        profiles_outer, profiles_tab = self._make_card(right_panel, padx=14, pady=12)
+        right_panel.add(profiles_outer, text=" Profiller ")
 
-        create_box = tk.Frame(profiles_tab, bg="#11161f", padx=12, pady=10)
+        create_box = tk.Frame(profiles_tab, bg=self.bg_surface, padx=12, pady=10,
+                              highlightthickness=1, highlightbackground=self.border_subtle)
         create_box.pack(fill="x", pady=(0, 10))
         create_box.columnconfigure(0, weight=2)
         create_box.columnconfigure(1, weight=1)
         create_box.columnconfigure(2, weight=1)
         create_box.columnconfigure(3, weight=1)
 
-        tk.Label(create_box, text="Yeni Profil Adı", fg=self.text_muted, bg="#11161f", font=("Segoe UI", 8, "bold")).grid(row=0, column=0, sticky="w")
-        tk.Label(create_box, text="MC Sürümü", fg=self.text_muted, bg="#11161f", font=("Segoe UI", 8, "bold")).grid(row=0, column=1, sticky="w", padx=(8, 0))
-        tk.Label(create_box, text="Loader", fg=self.text_muted, bg="#11161f", font=("Segoe UI", 8, "bold")).grid(row=0, column=2, sticky="w", padx=(8, 0))
-        tk.Label(create_box, text="RAM (MB)", fg=self.text_muted, bg="#11161f", font=("Segoe UI", 8, "bold")).grid(row=0, column=3, sticky="w", padx=(8, 0))
+        tk.Label(create_box, text="Yeni Profil Adı", fg=self.text_muted, bg=self.bg_surface, font=("Segoe UI", 8, "bold")).grid(row=0, column=0, sticky="w")
+        tk.Label(create_box, text="MC Sürümü", fg=self.text_muted, bg=self.bg_surface, font=("Segoe UI", 8, "bold")).grid(row=0, column=1, sticky="w", padx=(8, 0))
+        tk.Label(create_box, text="Loader", fg=self.text_muted, bg=self.bg_surface, font=("Segoe UI", 8, "bold")).grid(row=0, column=2, sticky="w", padx=(8, 0))
+        tk.Label(create_box, text="RAM (MB)", fg=self.text_muted, bg=self.bg_surface, font=("Segoe UI", 8, "bold")).grid(row=0, column=3, sticky="w", padx=(8, 0))
 
-        self.new_prof_name = tk.Entry(create_box, bg=self.bg_input, fg=self.text_main,
-                                      insertbackground=self.text_main, relief="flat", bd=5, font=("Segoe UI", 9))
+        self.new_prof_name = tk.Entry(
+            create_box, bg=self.bg_input, fg=self.text_main,
+            insertbackground=self.text_main, relief="flat", bd=5, font=("Segoe UI", 9)
+        )
         self.new_prof_name.insert(0, "Survival Modlu")
         self.new_prof_name.grid(row=1, column=0, sticky="ew", pady=(3, 8))
 
@@ -989,67 +1086,85 @@ class FoxLauncher:
         self.new_prof_loader.current(0)
         self.new_prof_loader.grid(row=1, column=2, sticky="ew", padx=(8, 0), pady=(3, 8))
 
-        self.new_prof_ram = tk.Entry(create_box, bg=self.bg_input, fg=self.text_main, width=7,
-                                     insertbackground=self.text_main, relief="flat", bd=5, font=("Segoe UI", 9))
+        self.new_prof_ram = tk.Entry(
+            create_box, bg=self.bg_input, fg=self.text_main, width=7,
+            insertbackground=self.text_main, relief="flat", bd=5, font=("Segoe UI", 9)
+        )
         self.new_prof_ram.insert(0, "4096")
         self.new_prof_ram.grid(row=1, column=3, sticky="ew", padx=(8, 0), pady=(3, 8))
 
-        create_btn = SoftButton(create_box, text="+ Yeni Profil Oluştur ve Aktif Yap", command=self.create_custom_profile,
-                                bg=self.accent_fox, hover_bg="#fb923c", active_bg="#ea580c",
-                                height=32, radius=11, font=("Segoe UI", 9, "bold"))
+        create_btn = ModernButton(
+            create_box, text="+ Yeni Profil Oluştur ve Aktif Yap", command=self.create_custom_profile,
+            bg=self.accent_fox, hover_bg="#fb923c", active_bg="#ea580c",
+            height=32, radius=10, font=("Segoe UI", 9, "bold")
+        )
         create_btn.grid(row=2, column=0, columnspan=4, sticky="ew")
 
         prof_top_row = tk.Frame(profiles_tab, bg=self.bg_card)
         prof_top_row.pack(fill="x", pady=(0, 6))
 
-        tk.Label(prof_top_row, text="Tüm Profiller (Özel, Modpack & PolyMC)", font=("Segoe UI", 9, "bold"),
-                 fg=self.text_main, bg=self.bg_card).pack(side="left")
+        tk.Label(prof_top_row, text="TÜM PROFİLLER", font=("Segoe UI", 8, "bold"),
+                 fg=self.text_muted, bg=self.bg_card).pack(side="left")
 
-        poly_folder_btn = SoftButton(prof_top_row, text="PolyMC Klasörü Seç...", command=self.choose_polymc_folder,
-                                     bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
-                                     height=26, radius=9, font=("Segoe UI", 8, "bold"))
-        poly_folder_btn.configure(width=135)
+        poly_folder_btn = ModernButton(
+            prof_top_row, text="PolyMC Klasörü", command=self.choose_polymc_folder,
+            bg=self.accent_purple, hover_bg="#a78bfa", active_bg="#7c3aed",
+            height=26, radius=8, font=("Segoe UI", 8, "bold")
+        )
+        poly_folder_btn.configure(width=112)
         poly_folder_btn.pack(side="right")
 
-        ref_all_p_btn = SoftButton(prof_top_row, text="Yenile", command=self.refresh_all_profiles,
-                                   bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b",
-                                   height=26, radius=9, font=("Segoe UI", 8, "bold"))
-        ref_all_p_btn.configure(width=65)
+        ref_all_p_btn = ModernButton(
+            prof_top_row, text="Yenile", command=self.refresh_all_profiles,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=26, radius=8, font=("Segoe UI", 8, "bold")
+        )
+        ref_all_p_btn.configure(width=66)
         ref_all_p_btn.pack(side="right", padx=(0, 6))
 
-        self.all_prof_listbox = tk.Listbox(profiles_tab, bg=self.bg_input, fg=self.text_main,
-                                           selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-                                           selectbackground=self.accent_fox, highlightthickness=0)
+        self.all_prof_listbox = tk.Listbox(
+            profiles_tab, bg=self.bg_surface, fg=self.text_main,
+            selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
+            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+        )
         self.all_prof_listbox.pack(fill="both", expand=True, pady=(0, 8))
         self.all_prof_listbox.bind("<<ListboxSelect>>", self.on_unified_profile_select)
 
         self.prof_detail_label = tk.Label(
             profiles_tab, text="Listeden bir profil seçerek detaylarını görebilir, aktif edebilir veya silebilirsin.",
-            font=("Segoe UI", 8), fg="#e2e8f0", bg="#11161f", padx=10, pady=6, justify="left", anchor="w"
+            font=("Segoe UI", 8), fg=self.text_secondary, bg=self.bg_surface, padx=10, pady=7,
+            justify="left", anchor="w", highlightthickness=1, highlightbackground=self.border_subtle
         )
         self.prof_detail_label.pack(fill="x", pady=(0, 8))
 
         prof_btns = tk.Frame(profiles_tab, bg=self.bg_card)
         prof_btns.pack(fill="x")
 
-        act_p_btn = SoftButton(prof_btns, text="Seçili Profili Aktif Yap", command=self.activate_selected_profile,
-                               bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb", height=34, radius=11)
+        act_p_btn = ModernButton(
+            prof_btns, text="Aktif Yap", command=self.activate_selected_profile,
+            bg=self.accent_blue, hover_bg="#60a5fa", active_bg="#2563eb", height=34, radius=10
+        )
         act_p_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
 
-        imp_p_btn = SoftButton(prof_btns, text="Modları .minecraft'a Aktar", command=self.import_selected_profile_mods,
-                               bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b", height=34, radius=11,
-                               font=("Segoe UI", 8, "bold"))
-        imp_p_btn.configure(width=155)
+        imp_p_btn = ModernButton(
+            prof_btns, text=".minecraft'a Aktar", command=self.import_selected_profile_mods,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=34, radius=10, font=("Segoe UI", 8, "bold")
+        )
+        imp_p_btn.configure(width=128)
         imp_p_btn.pack(side="left", padx=(0, 6))
 
-        del_p_btn = SoftButton(prof_btns, text="Profili Sil", command=self.delete_selected_profile,
-                               bg="#991b1b", hover_bg="#b91c1c", active_bg="#7f1d1d", height=34, radius=11)
-        del_p_btn.configure(width=92)
+        del_p_btn = ModernButton(
+            prof_btns, text="Sil", command=self.delete_selected_profile,
+            bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
+            border_color="#7f1d1d", height=34, radius=10
+        )
+        del_p_btn.configure(width=72)
         del_p_btn.pack(side="left")
 
         # SEKME 4: Kurulu Modlarım
-        installed_tab = tk.Frame(right_panel, bg=self.bg_card, padx=14, pady=12)
-        right_panel.add(installed_tab, text=" Kurulu Modlarım ")
+        installed_outer, installed_tab = self._make_card(right_panel, padx=14, pady=12)
+        right_panel.add(installed_outer, text=" Kurulu Modlarım ")
 
         inst_top = tk.Frame(installed_tab, bg=self.bg_card)
         inst_top.pack(fill="x", pady=(0, 8))
@@ -1057,59 +1172,71 @@ class FoxLauncher:
                                               fg="#fb923c", bg=self.bg_card)
         self.installed_count_label.pack(side="left")
 
-        ref_m_btn = SoftButton(inst_top, text="Listeyi Yenile", command=self.refresh_installed_mods,
-                               bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b",
-                               height=30, radius=10, font=("Segoe UI", 8, "bold"))
-        ref_m_btn.configure(width=100)
+        ref_m_btn = ModernButton(
+            inst_top, text="Yenile", command=self.refresh_installed_mods,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=30, radius=9, font=("Segoe UI", 8, "bold")
+        )
+        ref_m_btn.configure(width=76)
         ref_m_btn.pack(side="right")
 
-        open_m_btn = SoftButton(inst_top, text="Mods Klasörünü Aç", command=self.open_mods_folder,
-                                bg=self.bg_input, hover_bg="#2d3748", active_bg="#1e293b",
-                                height=30, radius=10, font=("Segoe UI", 8, "bold"))
-        open_m_btn.configure(width=130)
+        open_m_btn = ModernButton(
+            inst_top, text="Klasörü Aç", command=self.open_mods_folder,
+            bg=self.bg_input, hover_bg="#263145", active_bg="#182030",
+            border_color=self.border_subtle, height=30, radius=9, font=("Segoe UI", 8, "bold")
+        )
+        open_m_btn.configure(width=96)
         open_m_btn.pack(side="right", padx=(0, 8))
 
-        self.installed_listbox = tk.Listbox(installed_tab, bg=self.bg_input, fg=self.text_main,
-                                            selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
-                                            selectbackground=self.accent_fox, highlightthickness=0)
+        self.installed_listbox = tk.Listbox(
+            installed_tab, bg=self.bg_surface, fg=self.text_main,
+            selectmode=tk.SINGLE, font=("Segoe UI", 9), relief="flat", bd=8,
+            selectbackground=self.accent_fox, highlightthickness=1, highlightbackground=self.border_subtle
+        )
         self.installed_listbox.pack(fill="both", expand=True, pady=(0, 10))
         self.installed_listbox.bind("<<ListboxSelect>>", self.on_installed_mod_select)
 
-        inst_detail = tk.Frame(installed_tab, bg="#11161f", padx=12, pady=10)
+        inst_detail = tk.Frame(installed_tab, bg=self.bg_surface, padx=12, pady=10,
+                               highlightthickness=1, highlightbackground=self.border_subtle)
         inst_detail.pack(fill="x", pady=(0, 10))
 
         self.inst_logo_label = tk.Label(inst_detail, text="MOD\nİKONU", width=9, height=4,
-                                        bg="#1e2633", fg="#64748b", font=("Segoe UI", 8, "bold"))
+                                        bg=self.bg_input, fg="#64748b", font=("Segoe UI", 8, "bold"))
         self.inst_logo_label.pack(side="left", padx=(0, 12))
 
-        inst_info = tk.Frame(inst_detail, bg="#11161f")
+        inst_info = tk.Frame(inst_detail, bg=self.bg_surface)
         inst_info.pack(side="left", fill="both", expand=True)
 
         self.inst_title_label = tk.Label(inst_info, text="Bir mod seçerek logosunu ve durumunu gör",
-                                         font=("Segoe UI", 10, "bold"), fg="#f8fafc", bg="#11161f", anchor="w")
+                                         font=("Segoe UI", 10, "bold"), fg="#f8fafc", bg=self.bg_surface, anchor="w")
         self.inst_title_label.pack(fill="x")
 
         self.inst_state_label = tk.Label(inst_info, text="Durum: -  |  Dosya: -",
-                                         font=("Segoe UI", 8, "bold"), fg="#94a3b8", bg="#11161f", anchor="w")
+                                         font=("Segoe UI", 8, "bold"), fg="#94a3b8", bg=self.bg_surface, anchor="w")
         self.inst_state_label.pack(fill="x", pady=(2, 2))
 
-        self.inst_desc_label = tk.Label(inst_info, text="Devre dışı bırakılan modlar '.jar.disabled' uzantısıyla saklanır ve oyuna girerken yüklenmez.",
-                                        font=("Segoe UI", 8), fg="#cbd5e1", bg="#11161f",
-                                        wraplength=420, justify="left", anchor="w")
+        self.inst_desc_label = tk.Label(
+            inst_info, text="Devre dışı bırakılan modlar '.jar.disabled' uzantısıyla saklanır ve oyuna girerken yüklenmez.",
+            font=("Segoe UI", 8), fg=self.text_secondary, bg=self.bg_surface,
+            wraplength=420, justify="left", anchor="w"
+        )
         self.inst_desc_label.pack(fill="x")
 
         inst_btns = tk.Frame(installed_tab, bg=self.bg_card)
         inst_btns.pack(fill="x")
 
-        self.toggle_mod_btn = SoftButton(
+        self.toggle_mod_btn = ModernButton(
             inst_btns, text="Modu Devre Dışı Bırak / Aktif Et", command=self.toggle_selected_mod_state,
-            bg="#d97706", hover_bg="#f59e0b", active_bg="#b45309", height=36, radius=12
+            bg="#b45309", hover_bg="#d97706", active_bg="#92400e", height=36, radius=10
         )
         self.toggle_mod_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        del_m_btn = SoftButton(inst_btns, text="Seçili Modu Sil", command=self.delete_selected_mod,
-                               bg="#991b1b", hover_bg="#b91c1c", active_bg="#7f1d1d", height=36, radius=12)
-        del_m_btn.configure(width=135)
+        del_m_btn = ModernButton(
+            inst_btns, text="Modu Sil", command=self.delete_selected_mod,
+            bg="#451318", hover_bg="#991b1b", active_bg="#2b090c",
+            border_color="#7f1d1d", height=36, radius=10
+        )
+        del_m_btn.configure(width=105)
         del_m_btn.pack(side="left")
 
     def _slugify(self, name):
@@ -1186,9 +1313,6 @@ class FoxLauncher:
         if not game_dir:
             return None
 
-        mods_folder = os.path.join(game_dir, "mods")
-        mod_count = len([f for f in os.listdir(mods_folder) if f.lower().endswith((".jar", ".jar.disabled"))]) if os.path.isdir(mods_folder) else 0
-
         return {
             "type": "polymc",
             "name": display_name,
@@ -1198,7 +1322,7 @@ class FoxLauncher:
             "mc_version": mc_version,
             "loader": loader,
             "loader_version": loader_version,
-            "mod_count": mod_count,
+            "mod_count": self._count_mods_in_dir(game_dir),
             "ram_mb": self.config.get("ram_mb", 4096),
         }
 
@@ -1206,8 +1330,6 @@ class FoxLauncher:
         self.all_profiles.clear()
         self.all_prof_listbox.delete(0, tk.END)
 
-        std_mods = os.path.join(self.default_mc_dir, "mods")
-        std_c = len([x for x in os.listdir(std_mods) if x.lower().endswith((".jar", ".jar.disabled"))]) if os.path.isdir(std_mods) else 0
         std_prof = {
             "type": "default",
             "name": "Standart (.minecraft)",
@@ -1215,7 +1337,7 @@ class FoxLauncher:
             "mc_version": self.version_combo.get().strip() if hasattr(self, "version_combo") else "",
             "loader": self.loader_combo.get().strip() if hasattr(self, "loader_combo") else "fabric",
             "ram_mb": self.config.get("ram_mb", 4096),
-            "mod_count": std_c,
+            "mod_count": self._count_mods_in_dir(self.default_mc_dir),
         }
         self.all_profiles.append(std_prof)
 
@@ -1229,8 +1351,7 @@ class FoxLauncher:
                     if meta.get("type") not in ("custom", "modpack"):
                         meta["type"] = "custom"
                     meta["game_dir"] = p_dir
-                    mods_c = len([x for x in os.listdir(os.path.join(p_dir, "mods")) if x.lower().endswith((".jar", ".jar.disabled"))]) if os.path.isdir(os.path.join(p_dir, "mods")) else 0
-                    meta["mod_count"] = mods_c
+                    meta["mod_count"] = self._count_mods_in_dir(p_dir)
                     self.all_profiles.append(meta)
                 except Exception:
                     pass
@@ -1243,30 +1364,22 @@ class FoxLauncher:
                     if parsed:
                         self.all_profiles.append(parsed)
 
-        for idx, p in enumerate(self.all_profiles):
-            if p["type"] == "default":
-                tag = "[STANDART]"
-            elif p["type"] == "modpack":
-                tag = "[MODPACK]"
-            elif p["type"] == "custom":
-                tag = "[ÖZEL]"
-            else:
-                tag = "[POLYMC]"
+        tag_map = {
+            "default": ("[STANDART]", "#93c5fd"),
+            "modpack": ("[MODPACK]", "#86efac"),
+            "custom": ("[ÖZEL]", "#fdba74"),
+            "polymc": ("[POLYMC]", "#c4b5fd"),
+        }
 
+        for idx, p in enumerate(self.all_profiles):
+            tag, fg = tag_map.get(p["type"], ("[PROFİL]", "#f8fafc"))
             active_mark = "  ★ AKTİF" if os.path.normpath(p["game_dir"]) == os.path.normpath(self.active_game_dir) else ""
             ver_txt = f"MC {p['mc_version']}" if p.get("mc_version") else "MC ?"
             self.all_prof_listbox.insert(
                 tk.END,
                 f"{tag}  {p['name']}  —  {ver_txt} ({p.get('loader', 'fabric')})  |  {p.get('mod_count', 0)} mod{active_mark}"
             )
-            if p["type"] == "polymc":
-                self.all_prof_listbox.itemconfig(idx, fg="#c4b5fd")
-            elif p["type"] == "modpack":
-                self.all_prof_listbox.itemconfig(idx, fg="#86efac")
-            elif p["type"] == "custom":
-                self.all_prof_listbox.itemconfig(idx, fg="#fdba74")
-            else:
-                self.all_prof_listbox.itemconfig(idx, fg="#93c5fd")
+            self.all_prof_listbox.itemconfig(idx, fg=fg)
 
     def on_unified_profile_select(self, event=None):
         sel = self.all_prof_listbox.curselection()
@@ -1383,10 +1496,11 @@ class FoxLauncher:
             self.ram_entry.delete(0, tk.END)
             self.ram_entry.insert(0, str(prof["ram_mb"]))
 
-        tag = "PolyMC" if prof.get("type") == "polymc" else ("Modpack" if prof.get("type") == "modpack" else "Özel Profil")
+        tag = "PolyMC" if prof.get("type") == "polymc" else ("Modpack" if prof.get("type") == "modpack" else "Özel")
+        badge_bg = "#123524" if tag == "Modpack" else ("#361408" if tag == "Özel" else "#26103d")
         self.active_profile_badge.config(
             text=f"{tag}: {prof['name']} ({prof.get('mc_version') or '?'})",
-            bg="#14532d" if tag == "Modpack" else ("#431407" if tag == "Özel Profil" else "#3b0764"),
+            bg=badge_bg,
             fg="#fed7aa"
         )
         self.refresh_all_profiles()
@@ -1399,7 +1513,7 @@ class FoxLauncher:
         self.active_profile_info = None
         self.active_game_dir = self.default_mc_dir
         self.active_profile_badge.config(
-            text="Aktif Profil: Standart (.minecraft)", bg="#431407", fg="#fed7aa"
+            text="Profil: Standart (.minecraft)", bg="#361408", fg="#fed7aa"
         )
         self.refresh_all_profiles()
         self.refresh_installed_mods()
@@ -1506,7 +1620,13 @@ class FoxLauncher:
             img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
             draw = ImageDraw.Draw(img)
             draw.rounded_rectangle([2, 2, size - 3, size - 3], radius=14, fill=bg_hex)
-            draw.text((size // 2 - 8, size // 2 - 12), letter, fill="#ffffff")
+            try:
+                font = ImageFont.truetype("segoeui.ttf", 26)
+            except Exception:
+                font = ImageFont.load_default()
+            bbox = draw.textbbox((0, 0), letter, font=font)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            draw.text(((size - tw) // 2, (size - th) // 2 - 2), letter, fill="#ffffff", font=font)
             return ImageTk.PhotoImage(img)
 
         photo = tk.PhotoImage(width=size, height=size)
@@ -1567,8 +1687,8 @@ class FoxLauncher:
         self.inst_desc_label.config(text=mod["description"])
 
         if mod["enabled"]:
-            self.toggle_mod_btn.set_text("Seçili Modu Devre Dışı Bırak (Pasif Yap)")
-            self.toggle_mod_btn.set_colors("#d97706", "#f59e0b", "#b45309")
+            self.toggle_mod_btn.set_text("Seçili Modu Devre Dışı Bırak")
+            self.toggle_mod_btn.set_colors("#b45309", "#d97706", "#92400e")
         else:
             self.toggle_mod_btn.set_text("Seçili Modu Aktif Et")
             self.toggle_mod_btn.set_colors("#16a34a", "#22c55e", "#15803d")
@@ -1612,13 +1732,20 @@ class FoxLauncher:
             os.rename(old_path, new_path)
             self.log(action_msg)
             self.refresh_installed_mods()
-            self.installed_listbox.selection_set(idx)
-            self.on_installed_mod_select()
+            if idx < len(self.installed_mods_data):
+                self.installed_listbox.selection_set(idx)
+                self.on_installed_mod_select()
         except Exception as e:
             messagebox.showerror("Hata", f"Mod durumu değiştirilemedi: {e}")
 
     def open_mods_folder(self):
-        os.startfile(self.get_current_mods_dir())
+        mods_dir = self.get_current_mods_dir()
+        if sys.platform == "win32":
+            os.startfile(mods_dir)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", mods_dir])
+        else:
+            subprocess.Popen(["xdg-open", mods_dir])
 
     def delete_selected_mod(self):
         sel = self.installed_listbox.curselection()
@@ -1641,10 +1768,7 @@ class FoxLauncher:
         if not tokens:
             return False
         primary = tokens[0]
-        for fn in files:
-            if primary in fn:
-                return True
-        return False
+        return any(primary in fn for fn in files)
 
     def clear_logs(self):
         self.log_text.config(state="normal")
@@ -1660,7 +1784,7 @@ class FoxLauncher:
         self.root.after(0, _append)
 
     def update_status(self, text, also_log=False):
-        self.root.after(0, lambda: self.status_label.config(text=text[:115]))
+        self.root.after(0, lambda: self.status_label.config(text=text[:120]))
         if also_log:
             self.log(text)
 
@@ -1681,13 +1805,14 @@ class FoxLauncher:
         )
 
     def find_installed_java(self, jvm_name):
+        exe_name = "java.exe" if sys.platform == "win32" else "java"
         runtime_dir = os.path.join(self.default_mc_dir, "runtime", jvm_name)
         if os.path.isdir(runtime_dir):
             for root_dir, _, files in os.walk(runtime_dir):
-                if "java.exe" in files:
-                    return os.path.join(root_dir, "java.exe")
+                if exe_name in files:
+                    return os.path.join(root_dir, exe_name)
         for env_path in os.environ.get("PATH", "").split(os.pathsep):
-            candidate = os.path.join(env_path, "java.exe")
+            candidate = os.path.join(env_path, exe_name)
             if os.path.isfile(candidate):
                 return candidate
         return None
@@ -1966,9 +2091,22 @@ class FoxLauncher:
             self._is_busy = False
             self.root.after(0, lambda: (
                 self.play_btn.set_enabled(True),
-                self.play_btn.set_text("OYNA (FLC BAŞLAT)")
+                self.play_btn.set_text("OYNA")
             ))
 
+    def _cf_headers(self, primary_entry, fallback_entry=None):
+        api_key = primary_entry.get().strip() or (fallback_entry.get().strip() if fallback_entry else "")
+        if not api_key:
+            raise RuntimeError("CurseForge işlemi için API Key girmen gerekiyor.")
+        return {"x-api-key": api_key}
+
+    def _download_file(self, url, out_path, timeout=30):
+        resp = self.http.get(url, timeout=timeout)
+        resp.raise_for_status()
+        with open(out_path, "wb") as f:
+            f.write(resp.content)
+
+    # --- MOD ARAMA & İNDİRME ---
     def start_search_thread(self):
         query = self.mod_search_entry.get().strip()
         source = self.source_combo.get()
@@ -1987,10 +2125,9 @@ class FoxLauncher:
                 facets_list = [[f"versions:{version}"], ["project_type:mod"]]
                 if loader != "vanilla":
                     facets_list.append([f"categories:{loader}"])
-                r = requests.get(
+                r = self.http.get(
                     f"{MODRINTH_API}/search",
                     params={"query": query, "facets": json.dumps(facets_list), "limit": 25},
-                    headers=HEADERS,
                     timeout=15
                 )
                 r.raise_for_status()
@@ -2008,11 +2145,8 @@ class FoxLauncher:
                         "versions": ", ".join(h.get("versions", [])[-5:]),
                     })
             else:
-                api_key = self.cf_key_entry.get().strip()
-                if not api_key:
-                    raise RuntimeError("CurseForge araması için API Key girmen gerekiyor.")
-                cf_headers = {**HEADERS, "x-api-key": api_key}
-                r = requests.get(
+                cf_headers = self._cf_headers(self.cf_key_entry, self.mp_cf_key_entry)
+                r = self.http.get(
                     f"{CURSEFORGE_API}/mods/search",
                     params={"gameId": 432, "searchFilter": query, "gameVersion": version, "pageSize": 25},
                     headers=cf_headers,
@@ -2071,28 +2205,39 @@ class FoxLauncher:
             fg="#4ade80" if installed else "#fb923c"
         )
         self.mod_desc_label.config(text=f"{mod['description']}\nKategoriler: {mod['categories'] or '-'}")
+        self._load_remote_logo(mod.get("icon_url", ""), mod["title"], self.mod_logo_label, "mod")
 
-        icon_url = mod.get("icon_url", "")
+    def _load_remote_logo(self, icon_url, fallback_title, target_label, kind):
         if not icon_url or not HAS_PIL:
-            photo = self._make_badge_photo(mod["title"], active=True)
-            self.current_mod_photo = photo
-            self.mod_logo_label.config(image=photo, text="", width=64, height=64)
+            photo = self._make_badge_photo(fallback_title, active=True)
+            if kind == "mod":
+                self.current_mod_photo = photo
+            else:
+                self.current_modpack_photo = photo
+            target_label.config(image=photo, text="", width=64, height=64)
             return
 
         if icon_url in self.mod_icon_cache:
-            self.current_mod_photo = self.mod_icon_cache[icon_url]
-            self.mod_logo_label.config(image=self.current_mod_photo, text="", width=64, height=64)
+            photo = self.mod_icon_cache[icon_url]
+            if kind == "mod":
+                self.current_mod_photo = photo
+            else:
+                self.current_modpack_photo = photo
+            target_label.config(image=photo, text="", width=64, height=64)
             return
 
-        self.mod_logo_label.config(image="", text="Yükleniyor...", width=10, height=5)
-        threading.Thread(target=self._fetch_mod_logo, args=(icon_url, mod["title"], self.mod_logo_label, "mod"), daemon=True).start()
+        target_label.config(image="", text="Yükleniyor...", width=10, height=5)
+        threading.Thread(
+            target=self._fetch_mod_logo,
+            args=(icon_url, fallback_title, target_label, kind),
+            daemon=True
+        ).start()
 
     def _fetch_mod_logo(self, url, title_fallback, target_label, kind):
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=10)
+            resp = self.http.get(url, timeout=10)
             resp.raise_for_status()
-            pil_img = Image.open(io.BytesIO(resp.content)).convert("RGBA")
-            pil_img = pil_img.resize((64, 64), Image.Resampling.LANCZOS)
+            pil_img = Image.open(io.BytesIO(resp.content)).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
             photo = ImageTk.PhotoImage(pil_img)
             self.mod_icon_cache[url] = photo
 
@@ -2144,7 +2289,7 @@ class FoxLauncher:
             self._is_busy = False
             self.root.after(0, lambda: (
                 self.dl_mod_btn.set_enabled(True),
-                self.dl_mod_btn.set_text("Seçili Modu + Gerekli Bağımlılıkları Aktif Profile İndir")
+                self.dl_mod_btn.set_text("Seçili Modu + Bağımlılıkları İndir")
             ))
 
     def download_mod_with_deps(self, mod, version, loader, visited):
@@ -2157,17 +2302,14 @@ class FoxLauncher:
         if mod["source"] == "Modrinth":
             project_id = mod["id"]
             self.update_status(f"Sürüm kontrol ediliyor: {mod['title']}...", also_log=True)
-            r = requests.get(f"{MODRINTH_API}/project/{project_id}/version", headers=HEADERS, timeout=15)
+            r = self.http.get(f"{MODRINTH_API}/project/{project_id}/version", timeout=15)
             r.raise_for_status()
             versions = r.json()
 
-            matched = None
-            for v in versions:
-                if version in v.get("game_versions", []) and (loader == "vanilla" or loader in v.get("loaders", [])):
-                    matched = v
-                    break
-            if not matched and versions:
-                matched = versions[0]
+            matched = next(
+                (v for v in versions if version in v.get("game_versions", []) and (loader == "vanilla" or loader in v.get("loaders", []))),
+                versions[0] if versions else None
+            )
             if not matched:
                 self.log(f"Uygun sürüm bulunamadı: {mod['title']}")
                 return
@@ -2189,16 +2331,11 @@ class FoxLauncher:
                     self.log(f"Zaten kurulu: {f_info['filename']}")
                     return
                 self.update_status(f"İndiriliyor: {f_info['filename']}", also_log=True)
-                content = requests.get(f_info["url"], headers=HEADERS, timeout=30).content
-                with open(out_path, "wb") as f:
-                    f.write(content)
+                self._download_file(f_info["url"], out_path, timeout=30)
                 self.log(f"İndirildi: {f_info['filename']}")
         else:
-            api_key = self.cf_key_entry.get().strip() or self.mp_cf_key_entry.get().strip()
-            if not api_key:
-                raise RuntimeError("CurseForge indirmesi için API Key gerekli.")
-            cf_headers = {**HEADERS, "x-api-key": api_key}
-            r = requests.get(
+            cf_headers = self._cf_headers(self.cf_key_entry, self.mp_cf_key_entry)
+            r = self.http.get(
                 f"{CURSEFORGE_API}/mods/{mod['id']}/files",
                 params={"gameVersion": version},
                 headers=cf_headers,
@@ -2223,12 +2360,10 @@ class FoxLauncher:
                     self.log(f"Zaten kurulu: {file_obj['fileName']}")
                     return
                 self.update_status(f"İndiriliyor: {file_obj['fileName']}", also_log=True)
-                content = requests.get(dl_url, headers=HEADERS, timeout=30).content
-                with open(out_path, "wb") as f:
-                    f.write(content)
+                self._download_file(dl_url, out_path, timeout=30)
                 self.log(f"İndirildi: {file_obj['fileName']}")
 
-    # --- MODPACK ARAMA & KURULUM (MODRINTH + CURSEFORGE) ---
+    # --- MODPACK ARAMA & KURULUM ---
     def start_modpack_search_thread(self):
         query = self.mp_search_entry.get().strip()
         source = self.mp_source_combo.get()
@@ -2242,14 +2377,13 @@ class FoxLauncher:
         try:
             self.modpack_results.clear()
             if source == "Modrinth":
-                r = requests.get(
+                r = self.http.get(
                     f"{MODRINTH_API}/search",
                     params={
                         "query": query,
                         "facets": json.dumps([["project_type:modpack"]]),
                         "limit": 25
                     },
-                    headers=HEADERS,
                     timeout=15
                 )
                 r.raise_for_status()
@@ -2266,11 +2400,8 @@ class FoxLauncher:
                         "versions": ", ".join(h.get("versions", [])[-4:]),
                     })
             else:
-                api_key = self.mp_cf_key_entry.get().strip() or self.cf_key_entry.get().strip()
-                if not api_key:
-                    raise RuntimeError("CurseForge modpack araması için API Key girmen gerekiyor.")
-                cf_headers = {**HEADERS, "x-api-key": api_key}
-                r = requests.get(
+                cf_headers = self._cf_headers(self.mp_cf_key_entry, self.cf_key_entry)
+                r = self.http.get(
                     f"{CURSEFORGE_API}/mods/search",
                     params={"gameId": 432, "classId": 4471, "searchFilter": query, "pageSize": 25},
                     headers=cf_headers,
@@ -2281,9 +2412,9 @@ class FoxLauncher:
                     authors = ", ".join([a.get("name", "") for a in m.get("authors", [])]) or "Bilinmiyor"
                     logo_url = (m.get("logo") or {}).get("thumbnailUrl") or (m.get("logo") or {}).get("url") or ""
                     mc_vers = sorted({
-                        f.get("gameVersion")
+                        idx_f.get("gameVersion")
                         for idx_f in m.get("latestFilesIndexes", [])
-                        for f in [idx_f] if idx_f.get("gameVersion")
+                        if idx_f.get("gameVersion")
                     })
                     self.modpack_results.append({
                         "source": "CurseForge",
@@ -2328,21 +2459,7 @@ class FoxLauncher:
         )
         ver_line = f"\nSürümler: {mp['versions']}" if mp.get("versions") else ""
         self.mp_desc_label.config(text=f"{mp['description']}{ver_line}")
-
-        icon_url = mp.get("icon_url", "")
-        if not icon_url or not HAS_PIL:
-            photo = self._make_badge_photo(mp["title"], active=True)
-            self.current_modpack_photo = photo
-            self.mp_logo_label.config(image=photo, text="", width=64, height=64)
-            return
-
-        if icon_url in self.mod_icon_cache:
-            self.current_modpack_photo = self.mod_icon_cache[icon_url]
-            self.mp_logo_label.config(image=self.current_modpack_photo, text="", width=64, height=64)
-            return
-
-        self.mp_logo_label.config(image="", text="Yükleniyor...", width=10, height=5)
-        threading.Thread(target=self._fetch_mod_logo, args=(icon_url, mp["title"], self.mp_logo_label, "modpack"), daemon=True).start()
+        self._load_remote_logo(mp.get("icon_url", ""), mp["title"], self.mp_logo_label, "modpack")
 
     def start_modpack_install_thread(self):
         sel = self.mp_results_listbox.curselection()
@@ -2376,23 +2493,21 @@ class FoxLauncher:
         return extracted
 
     def _install_modrinth_modpack(self, mp, prof_dir):
-        r = requests.get(f"{MODRINTH_API}/project/{mp['id']}/version", headers=HEADERS, timeout=15)
+        r = self.http.get(f"{MODRINTH_API}/project/{mp['id']}/version", timeout=15)
         r.raise_for_status()
         versions = r.json()
         if not versions:
             raise RuntimeError("Bu modpack için indirilebilir sürüm bulunamadı.")
 
         ver_obj = versions[0]
-        mrpack_file = next((f for f in ver_obj.get("files", []) if f.get("filename", "").endswith(".mrpack")), None)
-        if not mrpack_file:
-            mrpack_file = ver_obj["files"][0]
+        mrpack_file = next(
+            (f for f in ver_obj.get("files", []) if f.get("filename", "").endswith(".mrpack")),
+            ver_obj["files"][0]
+        )
 
         self.update_status(f"Modpack paketi indiriliyor: {mrpack_file['filename']}...", also_log=True)
-        pack_bytes = requests.get(mrpack_file["url"], headers=HEADERS, timeout=60).content
-
         tmp_zip_path = os.path.join(prof_dir, "_temp_pack.mrpack")
-        with open(tmp_zip_path, "wb") as f:
-            f.write(pack_bytes)
+        self._download_file(mrpack_file["url"], tmp_zip_path, timeout=60)
 
         mc_version = self.version_combo.get().strip()
         loader = self.loader_combo.get().strip() or "fabric"
@@ -2407,14 +2522,15 @@ class FoxLauncher:
                 deps = index_data.get("dependencies", {})
                 if deps.get("minecraft"):
                     mc_version = deps["minecraft"]
-                if deps.get("fabric-loader"):
-                    loader, loader_version = "fabric", deps["fabric-loader"]
-                elif deps.get("quilt-loader"):
-                    loader, loader_version = "quilt", deps["quilt-loader"]
-                elif deps.get("forge"):
-                    loader, loader_version = "forge", deps["forge"]
-                elif deps.get("neoforge"):
-                    loader, loader_version = "neoforge", deps["neoforge"]
+                for l_key, l_name in (
+                    ("fabric-loader", "fabric"),
+                    ("quilt-loader", "quilt"),
+                    ("forge", "forge"),
+                    ("neoforge", "neoforge"),
+                ):
+                    if deps.get(l_key):
+                        loader, loader_version = l_name, deps[l_key]
+                        break
 
                 ov_count = self._safe_extract_zip_prefix(zf, "overrides", prof_dir)
                 ov_client_count = self._safe_extract_zip_prefix(zf, "client-overrides", prof_dir)
@@ -2432,19 +2548,14 @@ class FoxLauncher:
                     if not rel_p or not downloads:
                         continue
                     out_file = os.path.abspath(os.path.join(prof_dir, rel_p))
-                    if not out_file.startswith(prof_abs + os.sep):
-                        continue
-                    if os.path.isfile(out_file):
+                    if not out_file.startswith(prof_abs + os.sep) or os.path.isfile(out_file):
                         continue
                     os.makedirs(os.path.dirname(out_file), exist_ok=True)
                     if i == 1 or i % 10 == 0 or i == total_f:
                         self.update_status(f"Modpack dosyaları indiriliyor ({i}/{total_f}): {os.path.basename(out_file)}", also_log=True)
                     for dl_url in downloads:
                         try:
-                            resp = requests.get(dl_url, headers=HEADERS, timeout=30)
-                            resp.raise_for_status()
-                            with open(out_file, "wb") as out_f:
-                                out_f.write(resp.content)
+                            self._download_file(dl_url, out_file, timeout=30)
                             break
                         except Exception:
                             continue
@@ -2458,12 +2569,8 @@ class FoxLauncher:
         return mc_version, loader, loader_version
 
     def _install_curseforge_modpack(self, mp, prof_dir):
-        api_key = self.mp_cf_key_entry.get().strip() or self.cf_key_entry.get().strip()
-        if not api_key:
-            raise RuntimeError("CurseForge modpack kurulumu için API Key girmen gerekiyor.")
-        cf_headers = {**HEADERS, "x-api-key": api_key}
-
-        r = requests.get(f"{CURSEFORGE_API}/mods/{mp['id']}/files", headers=cf_headers, timeout=15)
+        cf_headers = self._cf_headers(self.mp_cf_key_entry, self.cf_key_entry)
+        r = self.http.get(f"{CURSEFORGE_API}/mods/{mp['id']}/files", headers=cf_headers, timeout=15)
         r.raise_for_status()
         files_data = r.json().get("data", [])
         if not files_data:
@@ -2475,10 +2582,8 @@ class FoxLauncher:
             raise RuntimeError("CurseForge bu modpack'in doğrudan indirilmesine izin vermiyor.")
 
         self.update_status(f"CurseForge modpack indiriliyor: {pack_file['fileName']}...", also_log=True)
-        zip_bytes = requests.get(dl_url, headers=HEADERS, timeout=60).content
         tmp_zip_path = os.path.join(prof_dir, "_temp_cf_pack.zip")
-        with open(tmp_zip_path, "wb") as f:
-            f.write(zip_bytes)
+        self._download_file(dl_url, tmp_zip_path, timeout=60)
 
         mc_version = self.version_combo.get().strip()
         loader = self.loader_combo.get().strip() or "forge"
@@ -2496,21 +2601,12 @@ class FoxLauncher:
 
                 for ml in mc_info.get("modLoaders", []):
                     ml_id = (ml.get("id") or "").lower()
-                    if ml_id.startswith("fabric-"):
-                        loader = "fabric"
-                        loader_version = ml_id.split("fabric-", 1)[1]
-                        break
-                    elif ml_id.startswith("forge-"):
-                        loader = "forge"
-                        loader_version = ml_id.split("forge-", 1)[1]
-                        break
-                    elif ml_id.startswith("neoforge-"):
-                        loader = "neoforge"
-                        loader_version = ml_id.split("neoforge-", 1)[1]
-                        break
-                    elif ml_id.startswith("quilt-"):
-                        loader = "quilt"
-                        loader_version = ml_id.split("quilt-", 1)[1]
+                    for prefix in ("fabric-", "forge-", "neoforge-", "quilt-"):
+                        if ml_id.startswith(prefix):
+                            loader = prefix[:-1]
+                            loader_version = ml_id.split(prefix, 1)[1]
+                            break
+                    if loader_version:
                         break
 
                 ov_name = manifest.get("overrides", "overrides")
@@ -2532,7 +2628,7 @@ class FoxLauncher:
                     if not m_id or not f_id:
                         continue
                     try:
-                        fr = requests.get(f"{CURSEFORGE_API}/mods/{m_id}/files/{f_id}", headers=cf_headers, timeout=15)
+                        fr = self.http.get(f"{CURSEFORGE_API}/mods/{m_id}/files/{f_id}", headers=cf_headers, timeout=15)
                         fr.raise_for_status()
                         f_obj = fr.json().get("data", {})
                         f_url = f_obj.get("downloadUrl")
@@ -2540,9 +2636,7 @@ class FoxLauncher:
                         if f_url:
                             dest_jar = os.path.join(mods_dir, f_name)
                             if not os.path.isfile(dest_jar):
-                                content = requests.get(f_url, headers=HEADERS, timeout=30).content
-                                with open(dest_jar, "wb") as jf:
-                                    jf.write(content)
+                                self._download_file(f_url, dest_jar, timeout=30)
                         if idx_m == 1 or idx_m % 15 == 0 or idx_m == total_m:
                             self.update_status(f"Modpack modları indiriliyor ({idx_m}/{total_m})...", also_log=True)
                     except Exception:
@@ -2592,7 +2686,7 @@ class FoxLauncher:
             self._is_busy = False
             self.root.after(0, lambda: (
                 self.dl_mp_btn.set_enabled(True),
-                self.dl_mp_btn.set_text("Seçili Modpack'i Yeni Profil Olarak İndir ve Kur")
+                self.dl_mp_btn.set_text("Modpack'i Yeni Profil Olarak Kur")
             ))
 
 
